@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { BannerType, OfferType, VendorCategoryType } from '@prisma/client';
 import { checkFieldsForBanner } from './bannerhelper';
 import { OfferValueConstraint } from '../dto/create-banner.dto';
+import { checkOfferVal } from './update-banner.utils';
 
 describe('bannerhelper - checkFieldsForBanner', () => {
   const commonShopVendorType: any = {
@@ -188,6 +189,91 @@ describe('bannerhelper - checkFieldsForBanner', () => {
           object: { offerType: OfferType.FLAT },
         } as any),
       ).toBe(true);
+    });
+  });
+
+  describe('checkOfferVal (update-banner.utils)', () => {
+    it('allows updating FLAT offerValue on PRODUCT banner even if minApplyValue is in body or banner', () => {
+      expect(() =>
+        checkOfferVal({
+          body: { offerValue: 100, minApplyValue: 10 } as any,
+          banner: {
+            bannerType: BannerType.PRODUCT,
+            offerType: OfferType.FLAT,
+            offerValue: 50,
+            minApplyValue: 10,
+          } as any,
+        }),
+      ).not.toThrow();
+    });
+
+    it('allows updating FLAT offerValue when banner minApplyValue is null (street food)', () => {
+      expect(() =>
+        checkOfferVal({
+          body: { offerValue: 100 } as any,
+          banner: {
+            offerType: OfferType.FLAT,
+            offerValue: 50,
+            minApplyValue: null,
+          } as any,
+        }),
+      ).not.toThrow();
+    });
+
+    it('allows updating FLAT offerValue when banner minApplyValue is 0 (street food legacy default)', () => {
+      expect(() =>
+        checkOfferVal({
+          body: { offerValue: 100 } as any,
+          banner: {
+            offerType: OfferType.FLAT,
+            offerValue: 50,
+            minApplyValue: 0,
+          } as any,
+        }),
+      ).not.toThrow();
+    });
+
+    it('throws when FLAT offerValue >= minApplyValue when minApplyValue > 0', () => {
+      expect(() =>
+        checkOfferVal({
+          body: { offerValue: 100 } as any,
+          banner: {
+            offerType: OfferType.FLAT,
+            offerValue: 50,
+            minApplyValue: 100,
+          } as any,
+        }),
+      ).toThrow(
+        'Offer value should be less than Minimum Purchase Value if OfferType is FLAT.',
+      );
+    });
+
+    it('passes when FLAT offerValue < minApplyValue when minApplyValue > 0', () => {
+      expect(() =>
+        checkOfferVal({
+          body: { offerValue: 50 } as any,
+          banner: {
+            offerType: OfferType.FLAT,
+            offerValue: 20,
+            minApplyValue: 100,
+          } as any,
+        }),
+      ).not.toThrow();
+    });
+
+    it('throws when PERCENTAGE offerValue >= 100', () => {
+      expect(() =>
+        checkOfferVal({
+          body: { offerValue: 100 } as any,
+          banner: {
+            offerType: OfferType.PERCENTAGE,
+            offerValue: 20,
+            minApplyValue: null,
+          } as any,
+        }),
+      ).toThrow(
+        'Offer value should be less than 100 if OfferType is PERCENTAGE.',
+      );
     });
   });
 });

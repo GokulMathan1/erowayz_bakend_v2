@@ -33,6 +33,23 @@ export const ShopStatusBooleanMap = {
 
 export class GetVendorQueryDto {
   @ApiPropertyOptional({
+    description: 'Filter by city name or city ID',
+    type: String,
+    example: 'Chennai',
+  })
+  @IsOptional()
+  @IsString({ message: 'city must be a string' })
+  city?: string;
+
+  @ApiPropertyOptional({
+    description: 'Filter by shop city ID',
+    type: String,
+  })
+  @IsOptional()
+  @IsString({ message: 'shopCityId must be a string' })
+  shopCityId?: string;
+
+  @ApiPropertyOptional({
     description: 'Filter by shop status (Open or Close)',
     type: String,
   })

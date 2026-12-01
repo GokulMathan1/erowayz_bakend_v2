@@ -31,7 +31,9 @@ export class TrustBadgeService {
         return JSON.parse(cached) as TrustSetting;
       }
     } catch (err: any) {
-      this.logger.warn(`Redis get failed for trust settings: ${err?.message ?? err}`);
+      this.logger.warn(
+        `Redis get failed for trust settings: ${err?.message ?? err}`,
+      );
     }
 
     let setting = await this.prisma.trustSetting.findFirst();
@@ -53,7 +55,9 @@ export class TrustBadgeService {
         CACHE_TTL_SECONDS,
       );
     } catch (err: any) {
-      this.logger.warn(`Redis set failed for trust settings: ${err?.message ?? err}`);
+      this.logger.warn(
+        `Redis set failed for trust settings: ${err?.message ?? err}`,
+      );
     }
 
     return setting;
@@ -77,7 +81,8 @@ export class TrustBadgeService {
         where: { id: setting.id },
         data: {
           orderThreshold: body.orderThreshold,
-          isActive: body.isActive !== undefined ? body.isActive : setting.isActive,
+          isActive:
+            body.isActive !== undefined ? body.isActive : setting.isActive,
           description: body.description ?? setting.description,
         },
       });
@@ -181,7 +186,9 @@ export class TrustBadgeService {
    */
   async batchGetCustomerTrustStatus(
     userIds: string[],
-  ): Promise<Map<string, { isTrustedCustomer: boolean; totalCompletedOrders: number }>> {
+  ): Promise<
+    Map<string, { isTrustedCustomer: boolean; totalCompletedOrders: number }>
+  > {
     const result = new Map<
       string,
       { isTrustedCustomer: boolean; totalCompletedOrders: number }

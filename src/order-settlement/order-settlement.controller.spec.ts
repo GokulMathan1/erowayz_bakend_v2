@@ -11,7 +11,9 @@ describe('OrderSettlementController', () => {
       providers: [OrderSettlementService],
     }).compile();
 
-    controller = module.get<OrderSettlementController>(OrderSettlementController);
+    controller = module.get<OrderSettlementController>(
+      OrderSettlementController,
+    );
   });
 
   it('should be defined', () => {

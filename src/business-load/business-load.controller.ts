@@ -35,7 +35,8 @@ export class BusinessLoadController {
   ) {}
 
   @ApiOperation({
-    summary: 'Get dynamic busy status & estimated wait-time for a specific vendor',
+    summary:
+      'Get dynamic busy status & estimated wait-time for a specific vendor',
     description:
       'Evaluates active in-progress cooking orders for the vendor and matches against active load tiers with 1-day Redis caching.',
   })
@@ -46,8 +47,7 @@ export class BusinessLoadController {
     @Res() res: Response,
   ) {
     const initialDate = new Date();
-    const data =
-      await this.businessLoadService.getVendorBusinessLoad(vendorId);
+    const data = await this.businessLoadService.getVendorBusinessLoad(vendorId);
 
     return this.responseService.successResponse({
       res,
@@ -61,7 +61,7 @@ export class BusinessLoadController {
   @ApiOperation({
     summary: 'Get all business load tiers (Admin / Subadmin)',
     description:
-      'Lists all configured business load tiers (active & inactive) sorted by orderIndex.',
+      'Lists all configured business load tiers (active & inactive) sorted by minOrders.',
   })
   @Roles(Role.ADMIN)
   @ApiBearerAuth()
@@ -77,6 +77,13 @@ export class BusinessLoadController {
       message: 'Business load tiers retrieved successfully',
       statusCode: 200,
       initialDate,
+      meta: {
+        paging: {
+          totalCount: data.length,
+          page: 1,
+          limit: data.length,
+        },
+      },
     });
   }
 

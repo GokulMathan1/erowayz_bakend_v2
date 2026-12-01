@@ -18,18 +18,40 @@ export function buildOrderWhereFilter({
   const where: Prisma.OrderWhereInput = {};
 
   if (vendorId || serviceOptionsIds) {
-    where.orderItems = {
-      some: {
-        orderItemVendorServiceOption: {
+    where.OR = [
+      {
+        orderItems: {
           some: {
-            vendorServiceOption: {
-              ...(vendorId && { vendorId }),
-              ...(serviceOptionsIds && { serviceOptionId: serviceOptionsIds }),
+            orderItemVendorServiceOption: {
+              some: {
+                vendorServiceOption: {
+                  ...(vendorId && { vendorId }),
+                  ...(serviceOptionsIds && {
+                    serviceOptionId: serviceOptionsIds,
+                  }),
+                },
+              },
             },
           },
         },
       },
-    };
+      {
+        orderBanners: {
+          some: {
+            orderBannerVendorServiceOption: {
+              some: {
+                vendorServiceOption: {
+                  ...(vendorId && { vendorId }),
+                  ...(serviceOptionsIds && {
+                    serviceOptionId: serviceOptionsIds,
+                  }),
+                },
+              },
+            },
+          },
+        },
+      },
+    ];
   }
 
   if (startDate && endDate) {

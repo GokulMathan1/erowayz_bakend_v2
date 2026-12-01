@@ -17,6 +17,178 @@ import * as _ from 'lodash';
 import { VendorSubscriptionService } from 'src/vendor-subscription/vendor-subscription.service';
 import { capitalize } from 'src/common/functions/utils';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { calculateBannerPrices } from 'src/cart/cart.service';
+
+export const ORDER_BANNERS_INLINE_INCLUDE = {
+  include: {
+    banner: {
+      select: {
+        id: true,
+        name: true,
+        nameTamil: true,
+        bannerType: true,
+        fgImageRef: true,
+        bgImageRef: true,
+      },
+    },
+    orderBannerItems: {
+      include: {
+        item: {
+          include: {
+            itemImage: true,
+            productUnit: true,
+          },
+        },
+      },
+    },
+    orderBannerVendorServiceOption: {
+      include: {
+        vendorServiceOption: {
+          include: {
+            serviceOption: true,
+          },
+        },
+      },
+    },
+  },
+};
+
+export interface OrderCartItemInput {
+  itemId: string;
+  quantity: number;
+  item: {
+    price: number;
+    discountPrice?: number | null;
+  };
+  cartItemVendorServiceOption?: Array<{
+    vendorServiceOptionId?: string | null;
+  }>;
+}
+
+export interface OrderBannerItemInput {
+  itemId: string;
+  quantity: number;
+  item?: {
+    name?: string | null;
+    price: number;
+    discountPrice?: number | null;
+  } | null;
+}
+
+export interface OrderCartBannerInput {
+  bannerId: string;
+  quantity: number;
+  banner: {
+    name: string;
+    offerType: OfferType;
+    offerValue: number;
+    originalPricePerUnit?: number | null;
+    fgImageRef?: string | null;
+    bgImageRef?: string | null;
+    bannerItems?: OrderBannerItemInput[];
+  };
+  cartBannerVendorServiceOption?: Array<{
+    vendorServiceOptionId?: string | null;
+  }>;
+}
+
+export function buildRegularOrderItemsData({
+  cartItems,
+}: {
+  cartItems: OrderCartItemInput[];
+}) {
+  const itemMap = new Map<
+    string,
+    {
+      itemId: string;
+      quantity: number;
+      price: number;
+      discountPrice?: number | null;
+      serviceOptionIds: Set<string>;
+    }
+  >();
+
+  for (const ci of cartItems) {
+    const existing = itemMap.get(ci.itemId) || {
+      itemId: ci.itemId,
+      quantity: 0,
+      price: ci.item.price,
+      discountPrice: ci.item.discountPrice,
+      serviceOptionIds: new Set<string>(),
+    };
+    existing.quantity += ci.quantity;
+    if (ci.cartItemVendorServiceOption) {
+      for (const so of ci.cartItemVendorServiceOption) {
+        if (so.vendorServiceOptionId) {
+          existing.serviceOptionIds.add(so.vendorServiceOptionId);
+        }
+      }
+    }
+    itemMap.set(ci.itemId, existing);
+  }
+
+  return Array.from(itemMap.values()).map((item) => ({
+    itemId: item.itemId,
+    quantity: item.quantity,
+    price: item.price,
+    discountPrice: item.discountPrice,
+    orderItemVendorServiceOption: {
+      create: Array.from(item.serviceOptionIds).map((vsoId) => ({
+        vendorServiceOptionId: vsoId,
+      })),
+    },
+  }));
+}
+
+export function buildOrderBannersData({
+  cartBanners,
+}: {
+  cartBanners: OrderCartBannerInput[];
+}) {
+  return (cartBanners || []).map((cb) => {
+    const prices = calculateBannerPrices(cb.banner);
+    const unitDiscount = Math.max(
+      0,
+      prices.originalPrice - prices.discountedPrice,
+    );
+    const totalDiscount = unitDiscount * cb.quantity;
+
+    const bannerItemsCreate = (cb.banner?.bannerItems || []).map((bi) => ({
+      itemId: bi.itemId ?? null,
+      itemName: bi.item?.name || 'Combo Item',
+      quantity: bi.quantity,
+      price: bi.item?.price ?? 0,
+      discountPrice: bi.item?.discountPrice ?? null,
+    }));
+
+    const serviceOptionsCreate = (cb.cartBannerVendorServiceOption || [])
+      .map((so) => ({
+        vendorServiceOptionId: so.vendorServiceOptionId ?? '',
+      }))
+      .filter((so) => Boolean(so.vendorServiceOptionId));
+
+    return {
+      bannerId: cb.bannerId,
+      bannerName: cb.banner.name,
+      quantity: cb.quantity,
+      originalPrice: prices.originalPrice,
+      price: prices.discountedPrice,
+      discountApplied: totalDiscount,
+      offerType: cb.banner.offerType ?? null,
+      offerValue: cb.banner.offerValue ?? null,
+      fgImageRef: cb.banner.fgImageRef ?? null,
+      bgImageRef: cb.banner.bgImageRef ?? null,
+      orderBannerItems: {
+        create: bannerItemsCreate,
+      },
+      ...(serviceOptionsCreate.length > 0 && {
+        orderBannerVendorServiceOption: {
+          create: serviceOptionsCreate,
+        },
+      }),
+    };
+  });
+}
 
 export function getTotalAndDiscountForItem(item: Item, totalQty: number) {
   const totalAmount = totalQty * item.price;
@@ -204,8 +376,8 @@ export function buildCombinedOrderItemsData({
   cartItems,
   cartBanners,
 }: {
-  cartItems: any[];
-  cartBanners: any[];
+  cartItems: OrderCartItemInput[];
+  cartBanners: OrderCartBannerInput[];
 }) {
   const itemMap = new Map<
     string,
@@ -276,19 +448,23 @@ export function buildCombinedOrderItemsData({
 
 export async function validateOrderFoodPreferences({
   prisma,
+  vendorId,
   foodPreferenceIds,
   cartItems,
 }: {
   prisma: PrismaService;
+  vendorId?: string;
   foodPreferenceIds?: string[];
-  cartItems: Array<{ subCategoryId?: string; item?: { subCategoryId?: string } }>;
+  cartItems: Array<{
+    subCategoryId?: string;
+    item?: { subCategoryId?: string };
+  }>;
 }): Promise<string[]> {
   if (!foodPreferenceIds || foodPreferenceIds.length === 0) {
     return [];
   }
 
-  const maxAllowed =
-    Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 5;
+  const maxAllowed = Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 5;
 
   if (foodPreferenceIds.length > maxAllowed) {
     throw new BadRequestException(
@@ -312,6 +488,15 @@ export async function validateOrderFoodPreferences({
     where: {
       id: { in: foodPreferenceIds },
       isActive: true,
+      ...(vendorId
+        ? {
+            vendorPreferences: {
+              some: {
+                vendorId,
+              },
+            },
+          }
+        : {}),
       subCategories: {
         some: {
           subCategoryId: { in: subCategoryIds },

@@ -67,16 +67,19 @@ export const OrderPaymentUtils = async ({
   let paymentCreateQuery: Prisma.PaymentCreateInput | null = null;
 
   /** Check for ₹0 payable amount (free combo / 100% discount): bypass gateway */
-  if (existingOrder.finalPayableAmount + (existingOrder.platformFee || 0) === 0) {
+  if (
+    existingOrder.finalPayableAmount + (existingOrder.platformFee || 0) ===
+    0
+  ) {
     await tx.orderPayment.create({
       data: {
         orderId: existingOrder.id,
         type:
           preferredType === OrderPaymentType.COINS
             ? OrderPaymentType.COINS
-            : (preferredType === OrderPaymentType.JUSPAY
-                ? OrderPaymentType.JUSPAY
-                : OrderPaymentType.CASH),
+            : preferredType === OrderPaymentType.JUSPAY
+              ? OrderPaymentType.JUSPAY
+              : OrderPaymentType.CASH,
         paidedAmount: 0,
         status: 'COMPLETED',
       },

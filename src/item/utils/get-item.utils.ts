@@ -92,12 +92,17 @@ export async function getItemWithAvgRating({
 }) {
   const itemIds = items.map((i) => i.id);
 
+  if (itemIds.length === 0) {
+    return [];
+  }
+
   const avgRatings = await prisma.$queryRaw<
-    Array<{ itemId: string; avg_rating: number }>
+    Array<{ itemId: string; avg_rating: number; total_ratings: number }>
   >`
   SELECT
     oi."itemId",
-    AVG(r.rating::numeric) as avg_rating
+    AVG(r.rating::numeric) as avg_rating,
+    COUNT(r.id)::int as total_ratings
   FROM "Review" r
   INNER JOIN "OrderItem" oi ON r."orderItemId" = oi.id
   WHERE oi."itemId" = ANY(${itemIds})
@@ -105,14 +110,27 @@ export async function getItemWithAvgRating({
   GROUP BY oi."itemId"
 `;
 
-  const itemsRatingsMap: Record<string, number | null> = Object.fromEntries(
-    avgRatings.map((r) => [r.itemId, Number(r.avg_rating)]),
+  const itemsRatingsMap: Record<
+    string,
+    { avgRating: number; totalRatings: number }
+  > = Object.fromEntries(
+    avgRatings.map((r) => [
+      r.itemId,
+      {
+        avgRating: Number(Number(r.avg_rating).toFixed(1)),
+        totalRatings: Number(r.total_ratings),
+      },
+    ]),
   );
 
-  const itemsWithRating = items.map((item) => ({
-    ...item,
-    avgRating: itemsRatingsMap[item.id] ?? null,
-  }));
+  const itemsWithRating = items.map((item) => {
+    const ratingInfo = itemsRatingsMap[item.id];
+    return {
+      ...item,
+      avgRating: ratingInfo?.avgRating ?? null,
+      totalRatings: ratingInfo?.totalRatings ?? 0,
+    };
+  });
 
   return itemsWithRating;
 }

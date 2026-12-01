@@ -18,6 +18,10 @@ import {
 
 import { getNotificationContentForOrderStatus } from './order-notification-utils';
 import { FirebaseNotificationService } from 'src/firebase/firebase.notification.service';
+import {
+  NotificationIdentifier,
+  NotificationNavigationScreen,
+} from 'src/notification/constants/notification.constants';
 import { TrueOrFalseMap } from 'src/user/dto/edit-user.dto';
 import { OrderGateway } from 'src/order-gateway/order-gateway.gateway';
 import { WalletService } from 'src/wallet/wallet.service';
@@ -77,8 +81,7 @@ export const OrderStatusChangeUtils = async ({
     existingOrder.preferredPaymentMethod === PaymentMethod.CASH
   ) {
     const minCancelMs =
-      Number(process.env.VENDOR_COD_CANCEL_MIN_MS) ||
-      (19 * 60 + 30) * 1000; // 19 minutes 30 seconds = 1,170,000 ms
+      Number(process.env.VENDOR_COD_CANCEL_MIN_MS) || (19 * 60 + 30) * 1000; // 19 minutes 30 seconds = 1,170,000 ms
 
     const elapsedMs =
       initialDate.getTime() - new Date(existingOrder.createdAt).getTime();
@@ -88,7 +91,7 @@ export const OrderStatusChangeUtils = async ({
       const remainingMinutes = Math.floor(remainingSeconds / 60);
       const remSec = remainingSeconds % 60;
       const formattedRemaining =
-        remainingMinutes > 0 ? `${remainingMinutes}m ${remSec}s`: `${remSec}s`;
+        remainingMinutes > 0 ? `${remainingMinutes}m ${remSec}s` : `${remSec}s`;
 
       throw new BadRequestException(
         `Cash on Delivery (COD) orders can only be cancelled after 19 minutes and 30 seconds from order creation. Please wait another ${formattedRemaining} before cancelling.`,
@@ -154,12 +157,18 @@ export const NotifyOnOrderStatusChange = async ({
   });
 
   // 🚀 Send notification
+  const isCancelled = body.orderStatus === 'CANCELLED';
   await firebaseNotificationService.sendNotificationToAllSession({
     receiverId,
     isReceiverVendor,
     title: notificationContent.title,
     content: notificationContent.body,
     vendorType: 'PRODUCT',
+    identifier: NotificationIdentifier.ORDER_STATUS_UPDATE,
+    screen: NotificationNavigationScreen.ORDER_DETAILS,
+    orderId: existingOrder.orderId,
+    status: body.orderStatus,
+    isCancelled,
   });
 };
 
@@ -192,9 +201,9 @@ export const DeliveredOrderUtils = async ({
         type:
           existingOrder.preferredPaymentMethod === PaymentMethod.COINS
             ? OrderPaymentType.COINS
-            : (existingOrder.preferredPaymentMethod === PaymentMethod.JUSPAY
-                ? OrderPaymentType.JUSPAY
-                : OrderPaymentType.CASH),
+            : existingOrder.preferredPaymentMethod === PaymentMethod.JUSPAY
+              ? OrderPaymentType.JUSPAY
+              : OrderPaymentType.CASH,
         paidedAmount: 0,
         status: OrderPaymentStatus.COMPLETED,
         order: {

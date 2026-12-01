@@ -38,7 +38,7 @@ model Order {
   platformFee            Int            @default(0)
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   declinedUser         User?                 @relation("DeclinedUser", fields: [declinedBy], references: [id])
   orderedUser          User                  @relation("OrderedUser", fields: [userId], references: [id])
@@ -64,7 +64,7 @@ model OrderPayment {
   status              OrderPaymentStatus @default(COMPLETED)
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   order Order @relation(fields: [orderId], references: [id])
 
@@ -84,7 +84,7 @@ model OrderItem {
   review        Review?
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   orderItemVendorServiceOption OrderItemVendorServiceOption[]
   item                         Item                           @relation(fields: [itemId], references: [id])
@@ -99,7 +99,7 @@ model OrderItemVendorServiceOption {
   vendorServiceOptionId String
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   vendorServiceOption VendorServiceOption @relation(fields: [vendorServiceOptionId], references: [id])
   orderItem           OrderItem           @relation(fields: [cartItemId], references: [id])
@@ -121,18 +121,59 @@ enum DeclineByType {
 }
 
 model OrderBanner {
-  id              String @id @default(uuid())
+  id              String     @id @default(uuid())
   orderId         String
-  bannerId        String
+  bannerId        String?
   bannerName      String
-  quantity        Int    @default(1)
-  discountApplied Float  @default(0)
+  quantity        Int        @default(1)
+  originalPrice   Float      @default(0)
+  price           Float      @default(0)
+  discountApplied Float      @default(0)
+  offerType       OfferType?
+  offerValue      Float?
+  fgImageRef      String?
+  bgImageRef      String?
 
   createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
-  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  banner Banner @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  order                          Order                            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  banner                         Banner?                          @relation(fields: [bannerId], references: [id], onDelete: SetNull)
+  orderBannerItems               OrderBannerItem[]
+  orderBannerVendorServiceOption OrderBannerVendorServiceOption[]
 
   @@index([orderId])
   @@index([bannerId])
+}
+
+model OrderBannerItem {
+  id            String  @id @default(uuid())
+  orderBannerId String
+  itemId        String?
+  itemName      String
+  quantity      Float
+  price         Float
+  discountPrice Float?
+
+  createdAt DateTime @default(now())
+
+  orderBanner OrderBanner @relation(fields: [orderBannerId], references: [id], onDelete: Cascade)
+  item        Item?       @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([orderBannerId])
+  @@index([itemId])
+}
+
+model OrderBannerVendorServiceOption {
+  id                    String @id @default(uuid())
+  orderBannerId         String
+  vendorServiceOptionId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  vendorServiceOption VendorServiceOption @relation(fields: [vendorServiceOptionId], references: [id], onDelete: Cascade)
+  orderBanner         OrderBanner         @relation(fields: [orderBannerId], references: [id], onDelete: Cascade)
+
+  @@unique([orderBannerId, vendorServiceOptionId])
 }

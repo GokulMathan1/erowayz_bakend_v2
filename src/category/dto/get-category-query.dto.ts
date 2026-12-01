@@ -4,6 +4,23 @@ import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class GetCategoryQueryDto {
   @ApiPropertyOptional({
+    description: 'Filter by city name or city ID',
+    type: String,
+    example: 'Chennai',
+  })
+  @IsString()
+  @IsOptional()
+  city?: string;
+
+  @ApiPropertyOptional({
+    description: 'Filter by shop city ID',
+    type: String,
+  })
+  @IsString()
+  @IsOptional()
+  shopCityId?: string;
+
+  @ApiPropertyOptional({
     description: 'name',
     type: String,
   })

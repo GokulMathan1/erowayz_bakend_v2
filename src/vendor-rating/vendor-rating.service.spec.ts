@@ -51,13 +51,15 @@ describe('VendorRatingService', () => {
     };
 
     metadataServiceMock = {
-      createMetaData: jest.fn(({ totalCount, offset, limit, path, queries }) => ({
-        totalCount,
-        offset,
-        limit,
-        path,
-        queries,
-      })),
+      createMetaData: jest.fn(
+        ({ totalCount, offset, limit, path, queries }) => ({
+          totalCount,
+          offset,
+          limit,
+          path,
+          queries,
+        }),
+      ),
     };
 
     service = new VendorRatingService(
@@ -72,7 +74,11 @@ describe('VendorRatingService', () => {
     it('returns overallSummary, paginated reviews with individual customer ratings, and last delivered order (excluding starCounts)', async () => {
       prismaMock.vendor.findUnique.mockResolvedValue({
         id: 'vendor-1',
-        vendorType: { id: 'vt-1', name: 'Restaurant', type: VendorCategoryType.PRODUCT },
+        vendorType: {
+          id: 'vt-1',
+          name: 'Restaurant',
+          type: VendorCategoryType.PRODUCT,
+        },
       });
 
       prismaMock.vendorRating.findMany.mockResolvedValue([
@@ -81,7 +87,13 @@ describe('VendorRatingService', () => {
           userId: 'user-c1',
           vendorId: 'vendor-1',
           overallRating: 5,
-          ratings: { hygiene: 5, hospitality: 5, speed: 4, foodTaste: 5, valueForMoney: 5 },
+          ratings: {
+            hygiene: 5,
+            hospitality: 5,
+            speed: 4,
+            foodTaste: 5,
+            valueForMoney: 5,
+          },
           review: 'Delicious biryani!',
           createdAt: new Date('2026-11-20T10:00:00Z'),
           user: {
@@ -127,7 +139,11 @@ describe('VendorRatingService', () => {
     it('returns overallSummary, reviews, and last completed booking for service vendor', async () => {
       prismaMock.vendor.findUnique.mockResolvedValue({
         id: 'vendor-2',
-        vendorType: { id: 'vt-2', name: 'Electrician', type: VendorCategoryType.SERVICE },
+        vendorType: {
+          id: 'vt-2',
+          name: 'Electrician',
+          type: VendorCategoryType.SERVICE,
+        },
       });
 
       prismaMock.vendorRating.findMany.mockResolvedValue([
@@ -136,7 +152,13 @@ describe('VendorRatingService', () => {
           userId: 'user-c2',
           vendorId: 'vendor-2',
           overallRating: 4.5,
-          ratings: { serviceQuality: 5, serviceSpeed: 4, technicianBehaviour: 5, pricingAndValue: 4, serviceReliability: 5 },
+          ratings: {
+            serviceQuality: 5,
+            serviceSpeed: 4,
+            technicianBehaviour: 5,
+            pricingAndValue: 4,
+            serviceReliability: 5,
+          },
           review: 'Prompt and polite service',
           createdAt: new Date('2026-11-22T10:00:00Z'),
           user: {

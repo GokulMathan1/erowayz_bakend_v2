@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Response } from 'express';
 import { buildQueryParams } from 'src/common/functions/buildQueryParams';
 import { MetadataService } from 'src/metadata/metadata.service';
@@ -7,10 +7,12 @@ import { ResponseService } from 'src/response/response.service';
 import { CreateFoodPreferenceDto } from './dto/create-food-preference.dto';
 import { GetAdminFoodPreferenceQueryDto } from './dto/get-admin-food-preference-query.dto';
 import { GetCustomerFoodPreferenceQueryDto } from './dto/get-customer-food-preference-query.dto';
+import { GetVendorFoodPreferenceQueryDto } from './dto/get-vendor-food-preference-query.dto';
 import { UpdateFoodPreferenceDto } from './dto/update-food-preference.dto';
 import { validateFoodPreferenceCreation } from './utils/create-food-preference.utils';
 import {
   buildAdminFoodPreferenceWhereFilter,
+  buildVendorFoodPreferenceWhereFilter,
   fetchCustomerCartWithSubCategories,
   fetchPaginatedFoodPreferencesForSubCategories,
 } from './utils/get-food-preference.utils';
@@ -44,7 +46,7 @@ export class FoodPreferenceService {
     const offset = Number(query.offset || '0');
     const limit = Number(query.limit || '10');
 
-    const { cart, uniqueSubCategoryIds } =
+    const { cart, vendorId, uniqueSubCategoryIds } =
       await fetchCustomerCartWithSubCategories({
         prisma: this.prisma,
         userId,
@@ -58,7 +60,7 @@ export class FoodPreferenceService {
     const maxSelectionLimit =
       Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 5;
 
-    if (!cart || uniqueSubCategoryIds.length === 0) {
+    if (!cart || !vendorId || uniqueSubCategoryIds.length === 0) {
       const emptyMeta = this.metadataService.createMetaData({
         totalCount: 0,
         offset,
@@ -86,6 +88,7 @@ export class FoodPreferenceService {
     const { totalCount, preferences } =
       await fetchPaginatedFoodPreferencesForSubCategories({
         prisma: this.prisma,
+        vendorId,
         uniqueSubCategoryIds,
         offset,
         limit,
@@ -110,6 +113,161 @@ export class FoodPreferenceService {
         maxSelectionLimit,
       },
       message: 'Food preferences retrieved successfully',
+      statusCode: 200,
+      initialDate,
+    });
+  }
+
+  /**
+   * Vendor: List paginated active Admin-created food preferences with search & vendor toggle status (default false).
+   */
+  async getVendorFoodPreferences({
+    vendorId,
+    query,
+    res,
+  }: {
+    vendorId: string;
+    query: GetVendorFoodPreferenceQueryDto;
+    res: Response;
+  }) {
+    const initialDate = new Date();
+    const { subCategoryId, isEnabled, search } = query;
+    const offset = Number(query.offset || '0');
+    const limit = Number(query.limit || '10');
+
+    const where = buildVendorFoodPreferenceWhereFilter({ vendorId, query });
+
+    const [totalCount, records] = await Promise.all([
+      this.prisma.foodPreference.count({ where }),
+      this.prisma.foodPreference.findMany({
+        where,
+        skip: offset,
+        take: limit,
+        orderBy: { createdAt: 'asc' },
+        include: {
+          subCategories: {
+            include: {
+              subCategory: {
+                select: {
+                  id: true,
+                  name: true,
+                  tamilName: true,
+                },
+              },
+            },
+          },
+          vendorPreferences: {
+            where: { vendorId },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      }),
+    ]);
+
+    const preferences = records.map(({ vendorPreferences, ...pref }) => ({
+      ...pref,
+      isEnabled: vendorPreferences.length > 0,
+    }));
+
+    const queries = buildQueryParams({
+      subCategoryId,
+      isEnabled,
+      search,
+    });
+
+    const meta = this.metadataService.createMetaData({
+      totalCount,
+      offset,
+      limit,
+      path: 'food-preference/vendor',
+      queries,
+    });
+
+    return this.response.successResponse({
+      res,
+      data: preferences,
+      meta,
+      message: 'Vendor food preferences retrieved successfully',
+      statusCode: 200,
+      initialDate,
+    });
+  }
+
+  /**
+   * Vendor: Enable or disable a specific Admin-created food preference for this vendor.
+   */
+  async toggleVendorFoodPreference({
+    vendorId,
+    foodPreferenceId,
+    isEnabled,
+    res,
+  }: {
+    vendorId: string;
+    foodPreferenceId: string;
+    isEnabled: boolean;
+    res: Response;
+  }) {
+    const initialDate = new Date();
+
+    const preference = await this.prisma.foodPreference.findFirst({
+      where: {
+        id: foodPreferenceId,
+        isActive: true,
+      },
+      select: { id: true, name: true, nameTamil: true },
+    });
+
+    if (!preference) {
+      throw new NotFoundException('Active food preference not found');
+    }
+
+    if (!isEnabled) {
+      await this.prisma.vendorFoodPreference.deleteMany({
+        where: {
+          vendorId,
+          foodPreferenceId,
+        },
+      });
+
+      return this.response.successResponse({
+        res,
+        data: {
+          vendorId,
+          foodPreferenceId,
+          isEnabled: false,
+          foodPreference: preference,
+        },
+        message: 'Food preference disabled successfully',
+        statusCode: 200,
+        initialDate,
+      });
+    }
+
+    const enabledRecord = await this.prisma.vendorFoodPreference.upsert({
+      where: {
+        vendorId_foodPreferenceId: {
+          vendorId,
+          foodPreferenceId,
+        },
+      },
+      update: {},
+      create: {
+        vendorId,
+        foodPreferenceId,
+      },
+    });
+
+    return this.response.successResponse({
+      res,
+      data: {
+        id: enabledRecord.id,
+        vendorId: enabledRecord.vendorId,
+        foodPreferenceId: enabledRecord.foodPreferenceId,
+        isEnabled: true,
+        foodPreference: preference,
+      },
+      message: 'Food preference enabled successfully',
       statusCode: 200,
       initialDate,
     });

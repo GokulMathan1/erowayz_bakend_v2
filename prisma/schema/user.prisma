@@ -1,55 +1,57 @@
 model User {
-  id               String             @id @default(uuid())
-  imageRef         String?
-  relativeUrl      String?
-  name             String
-  nameTamil        String?
-  countryCode      String             @default("+91")
-  mobile           String?            @unique
-  role             Role               @default(CUSTOMER)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  status           Boolean            @default(true)
+  id                  String             @id @default(uuid())
+  imageRef            String?
+  relativeUrl         String?
+  name                String
+  nameTamil           String?
+  countryCode         String             @default("+91")
+  mobile              String?            @unique
+  role                Role               @default(CUSTOMER)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  status              Boolean            @default(true)
   accountStatus       AccountStatus      @default(ACTIVE)
   deletionRequestedAt DateTime?
   scheduledDeletionAt DateTime?
   anonymizedAt        DateTime?
   deletionReason      String?
-  salt             String             @default(uuid())
-  email            String?            @unique
-  password         String?
-  referralCode     String?            @unique
-  bloodDetails     BloodDetails?
-  declinedBooking  Booking[]          @relation("declinedUser")
-  placedBooking    Booking[]          @relation("bookedUser")
-  cart             Cart[]
-  declinedOrders   Order[]            @relation("DeclinedUser")
-  placedOrders     Order[]            @relation("OrderedUser")
-  preDefinedBanner PreDefinedBanner[]
-  refreshToken     RefreshToken[]
-  staff            Staff?
-  vendor           Vendor?
-  vendorType       VendorType[]
-  review           Review[]
-  bloodRequestUser  BloodRequest[]    @relation("requester")
-  bloodRequest      BloodRequest[]    @relation("donor")
-  payment         Payment[]
-  fcmToken        FCMToken[]
-  wallet          Wallet?
-  otp             OTP[]
-  manualRefund    ManualRefund[]
-  userReport      UserReport[]
-  notification    Notification[]
+  salt                String             @default(uuid())
+  email               String?            @unique
+  password            String?
+  referralCode        String?            @unique
+  bloodDetails        BloodDetails?
+  declinedBooking     Booking[]          @relation("declinedUser")
+  placedBooking       Booking[]          @relation("bookedUser")
+  cart                Cart[]
+  declinedOrders      Order[]            @relation("DeclinedUser")
+  placedOrders        Order[]            @relation("OrderedUser")
+  preDefinedBanner    PreDefinedBanner[]
+  refreshToken        RefreshToken[]
+  staff               Staff?
+  vendor              Vendor?
+  vendorType          VendorType[]
+  review              Review[]
+  bloodRequestUser    BloodRequest[]     @relation("requester")
+  bloodRequest        BloodRequest[]     @relation("donor")
+  payment             Payment[]
+  fcmToken            FCMToken[]
+  wallet              Wallet?
+  otp                 OTP[]
+  manualRefund        ManualRefund[]
+  userReport          UserReport[]
+  notification        Notification[]
 
-  favouriteCustomerForVendor  FavouriteCustomerForVendor[]
-  favouriteVendorForCustomer  FavouriteVendorForCustomer[]
-  vendorRating                VendorRating[]
-  customerReports             CustomerReport[]
+  favouriteCustomerForVendor FavouriteCustomerForVendor[]
+  favouriteVendorForCustomer FavouriteVendorForCustomer[]
+  vendorRating               VendorRating[]
+  customerReports            CustomerReport[]
+  bannerReactions            BannerReaction[]
+  bannerViews                BannerView[]
 
   // Self relation
-  referrerId   String?      // who referred this user
-  referrer     User?        @relation("UserReferrals", fields: [referrerId], references: [id])
-  referees     User[]       @relation("UserReferrals") // users referred by this user
+  referrerId String? // who referred this user
+  referrer   User?   @relation("UserReferrals", fields: [referrerId], references: [id])
+  referees   User[]  @relation("UserReferrals") // users referred by this user
 
   // 🔹 Reverse relations for PaymentErrorLog
   vendorPaymentErrorLogs   PaymentErrorLog[] @relation("VendorPaymentErrorLogs")
@@ -64,7 +66,7 @@ enum OTPStatus {
 }
 
 model OTP {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   sessionId String
   userId    String
   fcmToken  String?
@@ -75,23 +77,23 @@ model OTP {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user      User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model TempRegister {
-  id        String   @id @default(uuid())
-  cacheKey  String   @unique
-  role      Role
-  sessionId String
-  expiresAt DateTime
-  fcmToken  String?
-  status    OTPStatus @default(PENDING)
-  licenseRelPath  String?
-  licenseAbsPath  String?
-  profileRelPath    String?
-  profileAbsPath    String?
-  shopRelPath     String?
-  shopAbsPath     String?
+  id             String    @id @default(uuid())
+  cacheKey       String    @unique
+  role           Role
+  sessionId      String
+  expiresAt      DateTime
+  fcmToken       String?
+  status         OTPStatus @default(PENDING)
+  licenseRelPath String?
+  licenseAbsPath String?
+  profileRelPath String?
+  profileAbsPath String?
+  shopRelPath    String?
+  shopAbsPath    String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -105,7 +107,7 @@ model FCMToken {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user      User @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id])
 
   @@index([userId])
 }
@@ -163,9 +165,9 @@ model BloodRequest {
   createdAt           DateTime                @default(now())
   updatedAt           DateTime                @updatedAt
 
-  user                User                    @relation("requester", fields: [userId], references: [id])
-  donor               User                    @relation("donor", fields: [donorId], references: [id])
-  dynamicFieldData    Json?
+  user             User  @relation("requester", fields: [userId], references: [id])
+  donor            User  @relation("donor", fields: [donorId], references: [id])
+  dynamicFieldData Json?
 
   @@index([userId, donorId])
   @@index([verificationStatus])

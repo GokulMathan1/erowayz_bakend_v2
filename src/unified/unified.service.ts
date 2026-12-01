@@ -28,6 +28,7 @@ import {
   fetchPaginatedStoreBanners,
   fetchStoreBannersCount,
 } from './utils/unified-banner.utils';
+import { BusinessLoadService } from 'src/business-load/business-load.service';
 
 @Injectable()
 export class UnifiedService {
@@ -36,6 +37,7 @@ export class UnifiedService {
     private readonly vendorRatingService: VendorRatingService,
     private readonly responseService: ResponseService,
     private readonly metadataService: MetadataService,
+    private readonly businessLoadService: BusinessLoadService,
   ) {}
 
   /**
@@ -86,6 +88,8 @@ export class UnifiedService {
           vendorId,
         })
       : Promise.resolve(null);
+    const businessLoadPromise =
+      this.businessLoadService.getVendorBusinessLoad(vendorId);
 
     let totalCount = 0;
     let dataPayload: Record<string, any> = {};
@@ -97,6 +101,7 @@ export class UnifiedService {
           shopTiming,
           ratingSummary,
           userRating,
+          businessLoad,
           serviceOptions,
           services,
           count,
@@ -105,6 +110,7 @@ export class UnifiedService {
           shopTimingPromise,
           ratingSummaryPromise,
           userRatingPromise,
+          businessLoadPromise,
           fetchActiveVendorServiceOptions({ vendorId, prisma: this.prisma }),
           fetchPaginatedStoreServices({
             vendorId,
@@ -137,7 +143,11 @@ export class UnifiedService {
 
         dataPayload = {
           categoryType,
-          vendor: formattedVendor,
+          vendor: {
+            ...formattedVendor,
+            businessLoad,
+          },
+          businessLoad,
           serviceOptions,
           services,
           lastCompletedBooking,
@@ -151,6 +161,7 @@ export class UnifiedService {
           shopTiming,
           ratingSummary,
           userRating,
+          businessLoad,
           banners,
           count,
           lastCompletedBooking,
@@ -158,6 +169,7 @@ export class UnifiedService {
           shopTimingPromise,
           ratingSummaryPromise,
           userRatingPromise,
+          businessLoadPromise,
           fetchPaginatedStoreBanners({
             vendorId,
             offset,
@@ -184,7 +196,11 @@ export class UnifiedService {
 
         dataPayload = {
           categoryType,
-          vendor: formattedVendor,
+          vendor: {
+            ...formattedVendor,
+            businessLoad,
+          },
+          businessLoad,
           banners,
           lastCompletedBooking,
           userRating,
@@ -198,6 +214,7 @@ export class UnifiedService {
           shopTiming,
           ratingSummary,
           userRating,
+          businessLoad,
           categories,
           items,
           count,
@@ -206,6 +223,7 @@ export class UnifiedService {
           shopTimingPromise,
           ratingSummaryPromise,
           userRatingPromise,
+          businessLoadPromise,
           fetchActiveVendorCategories({ vendorId, prisma: this.prisma }),
           fetchPaginatedStoreItems({
             vendorId,
@@ -239,7 +257,11 @@ export class UnifiedService {
 
         dataPayload = {
           categoryType,
-          vendor: formattedVendor,
+          vendor: {
+            ...formattedVendor,
+            businessLoad,
+          },
+          businessLoad,
           categories,
           items,
           lastDeliveredOrder,

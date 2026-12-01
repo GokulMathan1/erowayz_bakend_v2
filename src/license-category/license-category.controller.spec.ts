@@ -11,7 +11,9 @@ describe('LicenseCategoryController', () => {
       providers: [LicenseCategoryService],
     }).compile();
 
-    controller = module.get<LicenseCategoryController>(LicenseCategoryController);
+    controller = module.get<LicenseCategoryController>(
+      LicenseCategoryController,
+    );
   });
 
   it('should be defined', () => {

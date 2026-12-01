@@ -31,7 +31,9 @@ import { throwAppUpdateRequired } from 'src/common/functions/app-version.utils';
 export class UserReportController {
   constructor(private readonly userReportService: UserReportService) {}
 
-  @ApiOperation({ summary: 'Get User Reports with filtering & pagination (Deprecated)' })
+  @ApiOperation({
+    summary: 'Get User Reports with filtering & pagination (Deprecated)',
+  })
   @Roles(Role.ADMIN, Role.SUB_ADMIN)
   @UseGuards(AuthGuard, RoleGuard)
   @Get('admin')
@@ -42,7 +44,9 @@ export class UserReportController {
     throwAppUpdateRequired({ featureName: 'Customer Concerns & Support' });
   }
 
-  @ApiOperation({ summary: 'Get User Reports with filtering & pagination (Deprecated)' })
+  @ApiOperation({
+    summary: 'Get User Reports with filtering & pagination (Deprecated)',
+  })
   @Roles(Role.VENDOR, Role.STAFF, Role.CUSTOMER)
   @UseGuards(AuthGuard)
   @Get('user')

@@ -28,11 +28,16 @@ import { ServiceBookingGateway } from './service-booking.gateway';
 import { createServiceBookingUtils } from './utils/create-service-booking.utils';
 import { VendorServiceService } from 'src/vendor-service/vendor-service.service';
 import { FirebaseNotificationService } from 'src/firebase/firebase.notification.service';
+import {
+  NotificationIdentifier,
+  NotificationNavigationScreen,
+} from 'src/notification/constants/notification.constants';
 import { CUSTOMER_REPORT_INLINE_SELECT } from 'src/customer-report/utils/get-customer-report.utils';
 import { VENDOR_REPORT_INLINE_SELECT } from 'src/vendor-report/utils/get-vendor-report.utils';
 import { getNotificationContentForServiceBookingStatus } from './utils/update-service-booking-status.utils';
 import { GetAdminServiceBookingQueryDto } from './dto/service-booking-admin.dto';
 import { buildAdminServiceBookingWhereFilter } from './utils/get-admin-aervice-booking.utils';
+import { TrustBadgeService } from 'src/trust-badge/trust-badge.service';
 
 @Injectable()
 export class ServiceBookingService {
@@ -43,6 +48,7 @@ export class ServiceBookingService {
     private readonly serviceBookingGateway: ServiceBookingGateway,
     private readonly vendorServiceService: VendorServiceService,
     private readonly firebaseNotificationService: FirebaseNotificationService,
+    private readonly trustBadgeService: TrustBadgeService,
   ) {}
 
   statusFlowMap: Record<OrderStatus, OrderStatus[]> = {
@@ -214,7 +220,30 @@ export class ServiceBookingService {
             },
           },
         },
+        bookedUser: true,
       },
+    });
+
+    const userIds = orders.map((o) => o.userId).filter(Boolean);
+    const trustMap =
+      await this.trustBadgeService.batchGetCustomerTrustStatus(userIds);
+
+    const enrichedOrders = orders.map((order) => {
+      const trust = trustMap.get(order.userId);
+      return {
+        ...order,
+        bookedUser: order.bookedUser
+          ? {
+              ...order.bookedUser,
+              isTrustedCustomer: trust?.isTrustedCustomer ?? false,
+              totalCompletedOrders: trust?.totalCompletedOrders ?? 0,
+              trustBadge: trust ?? {
+                isTrustedCustomer: false,
+                totalCompletedOrders: 0,
+              },
+            }
+          : null,
+      };
     });
 
     const queries = buildQueryParams({
@@ -236,7 +265,7 @@ export class ServiceBookingService {
     return this.response.successResponse({
       initialDate,
       res,
-      data: orders,
+      data: enrichedOrders,
       meta,
       message: 'Booking retrieved successfully',
       statusCode: 200,
@@ -284,6 +313,7 @@ export class ServiceBookingService {
     const existingBooking = await this.prisma.booking.findFirst({
       where,
       include: {
+        bookedUser: true,
         ...(userId && { customerReport: CUSTOMER_REPORT_INLINE_SELECT }),
         ...(vendorId && { vendorReport: VENDOR_REPORT_INLINE_SELECT }),
       },
@@ -295,10 +325,31 @@ export class ServiceBookingService {
       );
     }
 
+    const trustStats = existingBooking.userId
+      ? await this.trustBadgeService.getCustomerTrustStats(
+          existingBooking.userId,
+        )
+      : null;
+
+    const enrichedBooking = {
+      ...existingBooking,
+      bookedUser: existingBooking.bookedUser
+        ? {
+            ...existingBooking.bookedUser,
+            isTrustedCustomer: trustStats?.isTrustedCustomer ?? false,
+            totalCompletedOrders: trustStats?.totalCompletedOrders ?? 0,
+            trustBadge: trustStats ?? {
+              isTrustedCustomer: false,
+              totalCompletedOrders: 0,
+            },
+          }
+        : null,
+    };
+
     return this.response.successResponse({
       initialDate,
       res,
-      data: existingBooking,
+      data: enrichedBooking,
       message: 'Booking fetched successfully',
       statusCode: 200,
     });
@@ -328,11 +379,30 @@ export class ServiceBookingService {
       );
     }
 
+    const trustStats = booking.userId
+      ? await this.trustBadgeService.getCustomerTrustStats(booking.userId)
+      : null;
+
+    const enrichedBooking = {
+      ...booking,
+      bookedUser: booking.bookedUser
+        ? {
+            ...booking.bookedUser,
+            isTrustedCustomer: trustStats?.isTrustedCustomer ?? false,
+            totalCompletedOrders: trustStats?.totalCompletedOrders ?? 0,
+            trustBadge: trustStats ?? {
+              isTrustedCustomer: false,
+              totalCompletedOrders: 0,
+            },
+          }
+        : null,
+    };
+
     return await this.response.successResponse({
       initialDate,
       res,
       message: 'Order Items received successfully',
-      data: { booking, serviceBooking },
+      data: { booking: enrichedBooking, serviceBooking },
       statusCode: 200,
     });
   }
@@ -396,6 +466,28 @@ export class ServiceBookingService {
       },
     });
 
+    const userIds = orders.map((o) => o.userId).filter(Boolean);
+    const trustMap =
+      await this.trustBadgeService.batchGetCustomerTrustStatus(userIds);
+
+    const enrichedOrders = orders.map((order) => {
+      const trust = trustMap.get(order.userId);
+      return {
+        ...order,
+        bookedUser: order.bookedUser
+          ? {
+              ...order.bookedUser,
+              isTrustedCustomer: trust?.isTrustedCustomer ?? false,
+              totalCompletedOrders: trust?.totalCompletedOrders ?? 0,
+              trustBadge: trust ?? {
+                isTrustedCustomer: false,
+                totalCompletedOrders: 0,
+              },
+            }
+          : null,
+      };
+    });
+
     const {
       vendorName,
       startDate,
@@ -427,7 +519,7 @@ export class ServiceBookingService {
     return this.response.successResponse({
       initialDate,
       res,
-      data: orders,
+      data: enrichedOrders,
       meta,
       message: 'Booking retrieved successfully',
       statusCode: 200,
@@ -481,12 +573,22 @@ export class ServiceBookingService {
     );
 
     //sending notification
+    const trustStatus = await this.trustBadgeService.getCustomerTrustStats(
+      booking.userId || userId,
+    );
+    const isTrusted = trustStatus.isTrustedCustomer;
+    const trustSuffix = isTrusted ? ' 🛡️ [Trusted Customer]' : '';
     await this.firebaseNotificationService.sendNotificationToAllSession({
       receiverId: vendorUserId,
       isReceiverVendor: true,
-      title: '🛒 New Booking Received!',
-      content: `You’ve received a new Booking from ${booking.bookedUser.name}. Tap to view booking #${booking.bookedId}.`,
+      title: `🛒 New Booking Received!${trustSuffix}`,
+      content: `You’ve received a new Booking from ${booking.bookedUser.name}${isTrusted ? ' (🛡️ Trusted Customer)' : ''}. Tap to view booking #${booking.bookedId}.`,
       vendorType: 'SERVICE',
+      identifier: NotificationIdentifier.NEW_SERVICE_BOOKING,
+      screen: NotificationNavigationScreen.SERVICE_BOOKING_DETAILS,
+      bookingId: booking.bookedId,
+      customerName: booking.bookedUser.name,
+      isTrustedCustomer: String(isTrusted),
     });
 
     return this.response.successResponse({
@@ -578,12 +680,18 @@ export class ServiceBookingService {
         updatedBooking: existingBooking,
         status: updatedBooking.bookingStatus,
       });
+    const isCancelled = updatedBooking.bookingStatus === 'CANCELLED';
     await this.firebaseNotificationService.sendNotificationToAllSession({
       title,
       content,
       receiverId,
       isReceiverVendor,
       vendorType: 'SERVICE',
+      identifier: NotificationIdentifier.SERVICE_BOOKING_STATUS_UPDATE,
+      screen: NotificationNavigationScreen.SERVICE_BOOKING_DETAILS,
+      bookingId: existingBooking.bookedId,
+      status: updatedBooking.bookingStatus,
+      isCancelled,
     });
 
     return this.response.successResponse({

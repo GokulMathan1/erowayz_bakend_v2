@@ -15,6 +15,8 @@ export class CronjobsService {
     @InjectQueue('closeVendorShop') private closeVendorShopQueue: Queue,
     @InjectQueue('cleanup') private cleanupQueue: Queue,
     @InjectQueue('processPayment') private processPaymentQueue: Queue,
+    @InjectQueue('bannerViews') private bannerViewsQueue: Queue,
+    @InjectQueue('subscriptionAlerts') private subscriptionAlertsQueue: Queue,
     private readonly accountLifecycleService: AccountLifecycleService,
   ) {}
 
@@ -68,6 +70,21 @@ export class CronjobsService {
     );
   }
 
+  @Cron('0 0 * * *', { timeZone: 'Asia/Kolkata' })
+  async handleAutoExpireBanners() {
+    await this.cleanupQueue.add(
+      'auto-expire-banners-job',
+      {},
+      {
+        attempts: 5,
+        backoff: {
+          type: 'exponential',
+          delay: 5000,
+        },
+      },
+    );
+  }
+
   @Cron('*/10 * * * *')
   async closeInactiveVendorShopsJob() {
     await this.closeVendorShopQueue.add(
@@ -86,6 +103,21 @@ export class CronjobsService {
   @Cron('0 2 * * *', { timeZone: 'Asia/Kolkata' })
   async handleScheduledAccountDeletions() {
     await this.accountLifecycleService.processScheduledDeletions();
+  }
+
+  @Cron('0 9 * * *', { timeZone: 'Asia/Kolkata' }) // Daily at 9 AM IST
+  async handleSubscriptionExpiryAlerts() {
+    await this.subscriptionAlertsQueue.add(
+      'subscription-expiry-alerts-job',
+      {},
+      {
+        attempts: 5,
+        backoff: {
+          type: 'exponential',
+          delay: 10000,
+        },
+      },
+    );
   }
 
   @Cron('0 3 * * *', { timeZone: 'Asia/Kolkata' }) // Daily at 2 AM IST
@@ -111,6 +143,8 @@ export class CronjobsService {
       this.remainingQueue,
       this.closeVendorShopQueue,
       this.cleanupQueue,
+      this.bannerViewsQueue,
+      this.subscriptionAlertsQueue,
     ];
 
     for (const q of nonPaymentQueues) {

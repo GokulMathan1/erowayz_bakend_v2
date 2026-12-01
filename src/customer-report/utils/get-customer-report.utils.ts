@@ -43,10 +43,134 @@ export function buildAdminCustomerReportWhereFilter({
       { reason: { contains: trimmedSearch, mode: 'insensitive' } },
       { user: { name: { contains: trimmedSearch, mode: 'insensitive' } } },
       { user: { mobile: { contains: trimmedSearch, mode: 'insensitive' } } },
+      { user: { email: { contains: trimmedSearch, mode: 'insensitive' } } },
       { order: { orderId: { contains: trimmedSearch, mode: 'insensitive' } } },
+      {
+        order: {
+          orderItems: {
+            some: {
+              item: {
+                vendor: {
+                  OR: [
+                    {
+                      shopInfo: {
+                        name: { contains: trimmedSearch, mode: 'insensitive' },
+                      },
+                    },
+                    {
+                      User: {
+                        name: { contains: trimmedSearch, mode: 'insensitive' },
+                      },
+                    },
+                    {
+                      User: {
+                        email: { contains: trimmedSearch, mode: 'insensitive' },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+      {
+        order: {
+          orderBanners: {
+            some: {
+              banner: {
+                vendor: {
+                  OR: [
+                    {
+                      shopInfo: {
+                        name: { contains: trimmedSearch, mode: 'insensitive' },
+                      },
+                    },
+                    {
+                      User: {
+                        name: { contains: trimmedSearch, mode: 'insensitive' },
+                      },
+                    },
+                    {
+                      User: {
+                        email: { contains: trimmedSearch, mode: 'insensitive' },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
       {
         booking: {
           bookedId: { contains: trimmedSearch, mode: 'insensitive' },
+        },
+      },
+      {
+        booking: {
+          bannerBooking: {
+            vendor: {
+              OR: [
+                {
+                  shopInfo: {
+                    name: { contains: trimmedSearch, mode: 'insensitive' },
+                  },
+                },
+                {
+                  User: {
+                    name: { contains: trimmedSearch, mode: 'insensitive' },
+                  },
+                },
+                {
+                  User: {
+                    email: { contains: trimmedSearch, mode: 'insensitive' },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+      {
+        booking: {
+          serviceBooking: {
+            some: {
+              vendorSubService: {
+                service: {
+                  vendor: {
+                    OR: [
+                      {
+                        shopInfo: {
+                          name: {
+                            contains: trimmedSearch,
+                            mode: 'insensitive',
+                          },
+                        },
+                      },
+                      {
+                        User: {
+                          name: {
+                            contains: trimmedSearch,
+                            mode: 'insensitive',
+                          },
+                        },
+                      },
+                      {
+                        User: {
+                          email: {
+                            contains: trimmedSearch,
+                            mode: 'insensitive',
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          },
         },
       },
     ];

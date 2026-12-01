@@ -97,7 +97,9 @@ describe('VendorReportService', () => {
         select: expect.any(Object),
       });
       expect(result.statusCode).toBe(201);
-      expect(result.message).toBe('Vendor dispute report submitted successfully');
+      expect(result.message).toBe(
+        'Vendor dispute report submitted successfully',
+      );
     });
 
     it('rejects if order not found', async () => {

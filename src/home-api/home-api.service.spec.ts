@@ -68,9 +68,23 @@ describe('HomeApiService', () => {
       prismaMock.vendor.findUnique.mockResolvedValue({
         id: 'vendor-123',
         userId: 'user-vendor-1',
-        vendorType: { id: 'vt-1', name: 'Food Truck', type: VendorCategoryType.PRODUCT },
-        shopInfo: { id: 'shop-1', name: 'Tasty Food', isShopOpen: true, address: 'Erode' },
-        User: { id: 'user-vendor-1', name: 'Chef John', email: 'chef@food.com', mobile: '9000000001' },
+        vendorType: {
+          id: 'vt-1',
+          name: 'Food Truck',
+          type: VendorCategoryType.PRODUCT,
+        },
+        shopInfo: {
+          id: 'shop-1',
+          name: 'Tasty Food',
+          isShopOpen: true,
+          address: 'Erode',
+        },
+        User: {
+          id: 'user-vendor-1',
+          name: 'Chef John',
+          email: 'chef@food.com',
+          mobile: '9000000001',
+        },
       });
 
       prismaMock.wallet.findUnique.mockResolvedValue({
@@ -128,9 +142,23 @@ describe('HomeApiService', () => {
       prismaMock.vendor.findUnique.mockResolvedValue({
         id: 'vendor-123',
         userId: 'parent-vendor-user-id',
-        vendorType: { id: 'vt-1', name: 'Service Vendor', type: VendorCategoryType.SERVICE },
-        shopInfo: { id: 'shop-2', name: 'AC Care', isShopOpen: true, address: 'Salem' },
-        User: { id: 'parent-vendor-user-id', name: 'Owner AC', email: 'owner@ac.com', mobile: '9000000003' },
+        vendorType: {
+          id: 'vt-1',
+          name: 'Service Vendor',
+          type: VendorCategoryType.SERVICE,
+        },
+        shopInfo: {
+          id: 'shop-2',
+          name: 'AC Care',
+          isShopOpen: true,
+          address: 'Salem',
+        },
+        User: {
+          id: 'parent-vendor-user-id',
+          name: 'Owner AC',
+          email: 'owner@ac.com',
+          mobile: '9000000003',
+        },
       });
 
       prismaMock.wallet.findUnique.mockResolvedValue({

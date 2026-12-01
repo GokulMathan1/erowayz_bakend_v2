@@ -1,4 +1,10 @@
-import { AccountStatus, Prisma, ProductStatus, Role, Status } from '@prisma/client';
+import {
+  AccountStatus,
+  Prisma,
+  ProductStatus,
+  Role,
+  Status,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -187,13 +193,16 @@ export async function checkHistoricalBusinessActivity(
   ]);
 
   if (customerOrdersCount > 0) reasons.push('customer placed orders');
-  if (customerBookingsCount > 0) reasons.push('customer service/banner bookings');
+  if (customerBookingsCount > 0)
+    reasons.push('customer service/banner bookings');
   if (paymentsCount > 0) reasons.push('financial payment transaction records');
   if (reviewsCount > 0) reasons.push('customer reviews');
   if (bloodRequestsCount > 0) reasons.push('blood request audit records');
   if (vendorOrderItemsCount > 0) reasons.push('fulfilled vendor orders');
-  if (vendorServiceBookingsCount > 0) reasons.push('fulfilled vendor service bookings');
-  if (vendorBannerBookingsCount > 0) reasons.push('fulfilled vendor banner bookings');
+  if (vendorServiceBookingsCount > 0)
+    reasons.push('fulfilled vendor service bookings');
+  if (vendorBannerBookingsCount > 0)
+    reasons.push('fulfilled vendor banner bookings');
 
   return {
     hasHistoricalData: reasons.length > 0,
@@ -350,7 +359,10 @@ export async function hardDeleteUserAndVendorRecords(
   let auditLogged = false;
   let walletCoinsLogged = 0;
 
-  if (user.wallet && (user.wallet.balance > 0 || user.wallet.lockedBalance > 0)) {
+  if (
+    user.wallet &&
+    (user.wallet.balance > 0 || user.wallet.lockedBalance > 0)
+  ) {
     walletCoinsLogged = user.wallet.balance;
     const walletInfo = {
       walletId: user.wallet.id,
@@ -375,7 +387,11 @@ export async function hardDeleteUserAndVendorRecords(
         deletedByAdminId: adminId ?? null,
         walletInfo,
         refundClaimed: false,
-        notes: reason ?? (adminId ? 'Permanently hard deleted by admin' : 'Self hard deletion'),
+        notes:
+          reason ??
+          (adminId
+            ? 'Permanently hard deleted by admin'
+            : 'Self hard deletion'),
       },
     });
 
@@ -510,7 +526,10 @@ export async function permanentSoftDeleteWithPiiScrubbing(
   let walletCoinsLogged = 0;
 
   // 1. Audit wallet coins if balance exists
-  if (user.wallet && (user.wallet.balance > 0 || user.wallet.lockedBalance > 0)) {
+  if (
+    user.wallet &&
+    (user.wallet.balance > 0 || user.wallet.lockedBalance > 0)
+  ) {
     walletCoinsLogged = user.wallet.balance;
     const walletInfo = {
       walletId: user.wallet.id,
@@ -572,7 +591,7 @@ export async function permanentSoftDeleteWithPiiScrubbing(
       // Keep user.name intact as the source of truth for receipts/invoices
       nameTamil: null,
       mobile: null, // Frees up phone number
-      email: null,  // Frees up email
+      email: null, // Frees up email
       password: null,
       imageRef: null,
       relativeUrl: null,

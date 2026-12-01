@@ -11,7 +11,9 @@ describe('TermsAndConditionController', () => {
       providers: [TermsAndConditionService],
     }).compile();
 
-    controller = module.get<TermsAndConditionController>(TermsAndConditionController);
+    controller = module.get<TermsAndConditionController>(
+      TermsAndConditionController,
+    );
   });
 
   it('should be defined', () => {

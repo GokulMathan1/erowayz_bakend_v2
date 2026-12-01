@@ -9,6 +9,8 @@ import { ItemService } from 'src/item/item.service';
 import { KeywordService } from 'src/keyword/keyword.service';
 import { VendorSubscriptionService } from 'src/vendor-subscription/vendor-subscription.service';
 import { ProductUnitService } from 'src/product-unit/product-unit.service';
+import { getQueueToken } from '@nestjs/bull';
+import { RedisService } from 'src/redis/redis.service';
 
 describe('BannerService', () => {
   let service: BannerService;
@@ -21,6 +23,15 @@ describe('BannerService', () => {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
         findMany: jest.fn(),
+        update: jest.fn(),
+        count: jest.fn(),
+      },
+      bannerReaction: {
+        findUnique: jest.fn(),
+        findMany: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
       },
       item: {
         findMany: jest.fn(),
@@ -48,6 +59,14 @@ describe('BannerService', () => {
         { provide: KeywordService, useValue: {} },
         { provide: VendorSubscriptionService, useValue: {} },
         { provide: ProductUnitService, useValue: {} },
+        {
+          provide: getQueueToken('bannerViews'),
+          useValue: { add: jest.fn().mockResolvedValue({}) },
+        },
+        {
+          provide: RedisService,
+          useValue: { setNx: jest.fn().mockResolvedValue(true) },
+        },
       ],
     }).compile();
 
@@ -144,7 +163,126 @@ describe('BannerService', () => {
           items,
           res,
         }),
-      ).rejects.toThrow('Street food vendors can attach a maximum of 10 products under a combo banner.');
+      ).rejects.toThrow(
+        'Street food vendors can attach a maximum of 10 products under a combo banner.',
+      );
+    });
+
+    it('throws BadRequestException if banner is currently active when modifying combo items', async () => {
+      const bannerId = 'ban-1';
+      const vendorId = 'ven-1';
+      const items = [{ itemId: 'item-1', quantity: 1.0 }];
+
+      const past = new Date(Date.now() - 3600000);
+      const future = new Date(Date.now() + 3600000);
+
+      prismaMock.banner.findFirst.mockResolvedValue({
+        id: bannerId,
+        vendorId,
+        status: 'ACTIVE',
+        startDateTime: past,
+        endDateTime: future,
+      });
+
+      const res = {} as any;
+      await expect(
+        service.setBannerItems({
+          bannerId,
+          vendorId,
+          items,
+          res,
+        }),
+      ).rejects.toThrow(
+        'Cannot modify combo items while the banner is currently active. Please pause the banner first or create a new combo banner.',
+      );
+    });
+  });
+
+  describe('reactToBanner', () => {
+    it('creates a LIKE reaction and increments likesCount', async () => {
+      const bannerId = 'ban-1';
+      const userId = 'user-1';
+
+      prismaMock.banner.findUnique.mockResolvedValue({
+        id: bannerId,
+        likesCount: 5,
+        dislikesCount: 0,
+      });
+      prismaMock.bannerReaction.findUnique.mockResolvedValue(null);
+      prismaMock.bannerReaction.create.mockResolvedValue({
+        id: 'reaction-1',
+        bannerId,
+        userId,
+        reactionType: 'LIKE',
+      });
+      prismaMock.banner.update.mockResolvedValue({
+        id: bannerId,
+        likesCount: 6,
+        dislikesCount: 0,
+      });
+
+      const res = {} as any;
+      const result = await service.reactToBanner({
+        bannerId,
+        userId,
+        reaction: 'LIKE' as any,
+        res,
+      });
+
+      expect(prismaMock.bannerReaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            bannerId,
+            userId,
+            reactionType: 'LIKE',
+          },
+        }),
+      );
+      expect(result).toEqual({
+        bannerId,
+        likesCount: 6,
+        userReaction: 'LIKE',
+      });
+    });
+
+    it('removes reaction when NONE is selected and decrements likesCount', async () => {
+      const bannerId = 'ban-1';
+      const userId = 'user-1';
+
+      prismaMock.banner.findUnique.mockResolvedValue({
+        id: bannerId,
+        likesCount: 6,
+        dislikesCount: 0,
+      });
+      prismaMock.bannerReaction.findUnique.mockResolvedValue({
+        id: 'reaction-1',
+        bannerId,
+        userId,
+        reactionType: 'LIKE',
+      });
+      prismaMock.bannerReaction.delete.mockResolvedValue({});
+      prismaMock.banner.update.mockResolvedValue({
+        id: bannerId,
+        likesCount: 5,
+        dislikesCount: 0,
+      });
+
+      const res = {} as any;
+      const result = await service.reactToBanner({
+        bannerId,
+        userId,
+        reaction: 'NONE' as any,
+        res,
+      });
+
+      expect(prismaMock.bannerReaction.delete).toHaveBeenCalledWith({
+        where: { id: 'reaction-1' },
+      });
+      expect(result).toEqual({
+        bannerId,
+        likesCount: 5,
+        userReaction: null,
+      });
     });
   });
 });

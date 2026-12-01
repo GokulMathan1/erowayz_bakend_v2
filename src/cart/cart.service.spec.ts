@@ -54,7 +54,9 @@ describe('CartService', () => {
     };
 
     bannerServiceMock = {
-      findBestBanner: jest.fn().mockResolvedValue({ bestBanner: null, finalTotal: 0 }),
+      findBestBanner: jest
+        .fn()
+        .mockResolvedValue({ bestBanner: null, finalTotal: 0 }),
     };
 
     vendorSerOptSerMock = {
@@ -63,6 +65,21 @@ describe('CartService', () => {
 
     platformFeeServiceMock = {
       getFeesForOrdering: jest.fn().mockResolvedValue({ fee: 5 }),
+    };
+
+    const businessLoadServiceMock = {
+      getVendorBusinessLoad: jest.fn().mockResolvedValue({
+        vendorId: 'vendor-1',
+        activeOrdersCount: 2,
+        tier: {
+          id: 'tier-1',
+          name: 'Normal',
+          color: '#22C55E',
+          minOrders: 0,
+          maxOrders: 5,
+          isActive: true,
+        },
+      }),
     };
 
     responseMock = {
@@ -77,6 +94,7 @@ describe('CartService', () => {
       {} as any,
       vendorSerOptSerMock,
       platformFeeServiceMock,
+      businessLoadServiceMock as any,
     );
   });
 
@@ -136,8 +154,14 @@ describe('CartService', () => {
         bannerItems: [],
       };
       prismaMock.banner.findUnique.mockResolvedValue(banner);
-      vendorSerOptSerMock.getVendorServiceOptions.mockResolvedValue([{ id: 'vso-takeaway' }]);
-      prismaMock.cart.findUnique.mockResolvedValue({ id: 'cart-1', userId: 'user-1', vendorId: 'ven-1' });
+      vendorSerOptSerMock.getVendorServiceOptions.mockResolvedValue([
+        { id: 'vso-takeaway' },
+      ]);
+      prismaMock.cart.findUnique.mockResolvedValue({
+        id: 'cart-1',
+        userId: 'user-1',
+        vendorId: 'ven-1',
+      });
 
       prismaMock.cartBanner.findUnique
         .mockResolvedValueOnce(null)
@@ -201,7 +225,9 @@ describe('CartService', () => {
             vendorServiceOptionIds: ['vso-takeaway'],
           },
         }),
-      ).rejects.toThrow('Quantity cannot exceed maximum allowed limit of 3 for this combo banner');
+      ).rejects.toThrow(
+        'Quantity cannot exceed maximum allowed limit of 3 for this combo banner',
+      );
     });
   });
 
@@ -213,7 +239,10 @@ describe('CartService', () => {
         banner: { qty: 5 },
       };
       prismaMock.cartBanner.findFirst.mockResolvedValue(cartBanner);
-      prismaMock.cartBanner.update.mockResolvedValue({ ...cartBanner, quantity: 2 });
+      prismaMock.cartBanner.update.mockResolvedValue({
+        ...cartBanner,
+        quantity: 2,
+      });
 
       const res = {} as any;
       await cartService.updateCartBannerQty({
@@ -238,7 +267,10 @@ describe('CartService', () => {
         banner: { qty: 5 },
       };
       prismaMock.cartBanner.findFirst.mockResolvedValue(cartBanner);
-      prismaMock.cartBanner.delete.mockResolvedValue({ id: 'cb-1', cartId: 'cart-1' });
+      prismaMock.cartBanner.delete.mockResolvedValue({
+        id: 'cb-1',
+        cartId: 'cart-1',
+      });
       prismaMock.cartItem.count.mockResolvedValue(1);
       prismaMock.cartBanner.count.mockResolvedValue(0);
 
@@ -264,7 +296,10 @@ describe('CartService', () => {
         banner: { qty: 5 },
       };
       prismaMock.cartBanner.findFirst.mockResolvedValue(cartBanner);
-      prismaMock.cartBanner.delete.mockResolvedValue({ id: 'cb-1', cartId: 'cart-1' });
+      prismaMock.cartBanner.delete.mockResolvedValue({
+        id: 'cb-1',
+        cartId: 'cart-1',
+      });
       prismaMock.cartItem.count.mockResolvedValue(0);
       prismaMock.cartBanner.count.mockResolvedValue(0);
 
@@ -461,7 +496,9 @@ describe('CartService', () => {
       // Total required = 5 (regular) + 2*1 (combo) = 7. But available is only 6!
       await expect(
         cartService.getAvailableCartData({ cartId: 'cart-1' }),
-      ).rejects.toThrow('Insufficient stock for "Item 1". Required: 7, Available: 6.');
+      ).rejects.toThrow(
+        'Insufficient stock for "Item 1". Required: 7, Available: 6.',
+      );
     });
   });
 });

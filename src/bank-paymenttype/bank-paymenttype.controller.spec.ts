@@ -11,7 +11,9 @@ describe('BankPaymenttypeController', () => {
       providers: [BankPaymenttypeService],
     }).compile();
 
-    controller = module.get<BankPaymenttypeController>(BankPaymenttypeController);
+    controller = module.get<BankPaymenttypeController>(
+      BankPaymenttypeController,
+    );
   });
 
   it('should be defined', () => {

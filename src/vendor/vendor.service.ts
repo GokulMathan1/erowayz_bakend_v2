@@ -36,6 +36,8 @@ import {
   vendorInclude,
 } from './utils/get-vendor.utils';
 import { buildQueryParams } from 'src/common/functions/buildQueryParams';
+import { buildShopInfoCityFilter } from 'src/common/functions/city-filter.utils';
+import { calculateBayesianScore } from 'src/common/functions/rating.utils';
 import { getReferralForRegistration } from 'src/common/functions/userfunctions';
 import { GetHomePageQueryDto } from './dto/get-home-page-query.dto';
 import {
@@ -162,6 +164,8 @@ export class VendorService {
       latitude: query.latitude?.toString(),
       serviceOptionId: query.serviceOptionId,
       vendorId: query.vendorId,
+      city: query.city,
+      shopCityId: query.shopCityId,
     });
 
     const meta = this.metaDataService.createMetaData({
@@ -246,7 +250,8 @@ export class VendorService {
       orderBy,
     });
 
-    const { shopName, vendorName, licenseStatus, isBankVerified, sortBy } = query;
+    const { shopName, vendorName, licenseStatus, isBankVerified, sortBy } =
+      query;
     const queries = buildQueryParams({
       shopName,
       vendorName,
@@ -307,6 +312,8 @@ export class VendorService {
 
     const queries = buildQueryParams({
       name: query.name,
+      city: query.city,
+      shopCityId: query.shopCityId,
     });
 
     const meta = this.metaDataService.createMetaData({
@@ -394,13 +401,19 @@ export class VendorService {
     offset,
     limit,
     userId,
+    city,
+    shopCityId,
   }: {
     res: Response;
     offset: number;
     limit: number;
     userId?: string;
+    city?: string;
+    shopCityId?: string;
   }) {
     const initialDate = new Date();
+
+    const cityFilter = buildShopInfoCityFilter(city, shopCityId);
 
     const where: Prisma.VendorWhereInput = {
       User: {
@@ -408,25 +421,23 @@ export class VendorService {
       },
       shopInfo: {
         isShopOpen: true,
+        ...(cityFilter ? (cityFilter as Prisma.ShopInfoWhereInput) : {}),
       },
       vendorType: {
         type: 'PRODUCT',
       },
     };
-    const totalCount = await this.prisma.vendor.count({ where });
 
-    const include: Prisma.VendorInclude = vendorInclude(userId);
-
-    const vendors = await this.prisma.vendor.findMany({
+    const candidateVendors = await this.prisma.vendor.findMany({
       where,
-      skip: offset,
-      take: limit,
-      include,
+      select: { id: true, createdAt: true },
     });
 
-    const vendorWithRating = await getVendorAvgRating({
-      vendors,
-      prisma: this.prisma,
+    const totalCount = candidateVendors.length;
+
+    const queries = buildQueryParams({
+      city,
+      shopCityId,
     });
 
     const meta = this.metaDataService.createMetaData({
@@ -434,6 +445,142 @@ export class VendorService {
       offset,
       limit,
       path: 'vendor/popular',
+      queries,
+    });
+
+    if (totalCount === 0) {
+      return this.response.successResponse({
+        res,
+        data: [],
+        meta,
+        message: 'Popular vendors retrieved successfully',
+        statusCode: 200,
+        initialDate,
+      });
+    }
+
+    const vendorIds = candidateVendors.map((v) => v.id);
+
+    // Modern VendorRating (overallRating)
+    const vendorRatings = await this.prisma.vendorRating.groupBy({
+      by: ['vendorId'],
+      where: {
+        vendorId: { in: vendorIds },
+        overallRating: { not: null },
+      },
+      _avg: {
+        overallRating: true,
+      },
+      _count: {
+        _all: true,
+      },
+    });
+
+    // Legacy Review table aggregate as fallback
+    const legacyRatings = await this.prisma.review.groupBy({
+      by: ['vendorId'],
+      where: {
+        vendorId: { in: vendorIds },
+        rating: { not: null },
+      },
+      _avg: {
+        rating: true,
+      },
+      _count: {
+        _all: true,
+      },
+    });
+
+    const ratingMap = new Map<
+      string,
+      { overallRating: number | null; totalRatings: number }
+    >();
+
+    for (const r of legacyRatings) {
+      if (r.vendorId) {
+        ratingMap.set(r.vendorId, {
+          overallRating: r._avg.rating
+            ? Number(r._avg.rating.toFixed(1))
+            : null,
+          totalRatings: r._count._all,
+        });
+      }
+    }
+
+    // Modern VendorRating takes precedence
+    for (const vr of vendorRatings) {
+      if (vr.vendorId) {
+        ratingMap.set(vr.vendorId, {
+          overallRating: vr._avg.overallRating
+            ? Number(vr._avg.overallRating.toFixed(1))
+            : null,
+          totalRatings: vr._count._all,
+        });
+      }
+    }
+
+    // Compute Bayesian score for ranking
+    const scoredVendors = candidateVendors.map((v) => {
+      const ratingInfo = ratingMap.get(v.id);
+      const avg = ratingInfo?.overallRating ?? null;
+      const count = ratingInfo?.totalRatings ?? 0;
+      const score = calculateBayesianScore(avg, count);
+      return {
+        id: v.id,
+        createdAt: v.createdAt,
+        score,
+        avgRating: avg,
+        totalRatings: count,
+      };
+    });
+
+    // Sort: highest Bayesian score first; break ties by totalRatings, avgRating, then createdAt desc
+    scoredVendors.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.totalRatings !== a.totalRatings) return b.totalRatings - a.totalRatings;
+      if ((b.avgRating ?? 0) !== (a.avgRating ?? 0)) return (b.avgRating ?? 0) - (a.avgRating ?? 0);
+      return b.createdAt.getTime() - a.createdAt.getTime();
+    });
+
+    const pagedVendorIds = scoredVendors
+      .slice(offset, offset + limit)
+      .map((v) => v.id);
+
+    if (pagedVendorIds.length === 0) {
+      return this.response.successResponse({
+        res,
+        data: [],
+        meta,
+        message: 'Popular vendors retrieved successfully',
+        statusCode: 200,
+        initialDate,
+      });
+    }
+
+    const include: Prisma.VendorInclude = vendorInclude(userId);
+    const vendors = await this.prisma.vendor.findMany({
+      where: {
+        id: { in: pagedVendorIds },
+      },
+      include,
+    });
+
+    const vendorMap = new Map(vendors.map((v) => [v.id, v]));
+    const orderedVendors = pagedVendorIds
+      .map((id) => vendorMap.get(id))
+      .filter((v): v is NonNullable<typeof v> => !!v);
+
+    const vendorWithRating = orderedVendors.map((vendor) => {
+      const ratingInfo = ratingMap.get(vendor.id);
+      const score = ratingInfo?.overallRating ?? null;
+      const totalCount = ratingInfo?.totalRatings ?? 0;
+
+      return {
+        ...vendor,
+        overallRating: score,
+        avgRating: score,
+        totalRatings: totalCount,
+      };
     });
 
     return this.response.successResponse({
@@ -485,18 +632,16 @@ export class VendorService {
     );
 
     try {
-      const sessionId = 'ujhjhnmnmnmncmnd';
-      const expiresAt = new Date();
+      // const sessionId = 'ujhjhnmnmnmncmnd';
+      // const expiresAt = new Date();
 
-      //need to unhide
-
-      // const { sessionId, expiresAt } =
-      //   await TempRegisterUtils.requestWhatsappOtp(
-      //     body.mobile,
-      //     this.WHATSAPP_OTP_REQUEST,
-      //     this.WHATSAPP_SIGNATURE_HASH,
-      //     this.WHATSAPP_INTEGRATION_TOKEN,
-      //   );
+      const { sessionId, expiresAt } =
+        await TempRegisterUtils.requestWhatsappOtp(
+          body.mobile,
+          this.WHATSAPP_OTP_REQUEST,
+          this.WHATSAPP_SIGNATURE_HASH,
+          this.WHATSAPP_INTEGRATION_TOKEN,
+        );
 
       if (body.referralCode) {
         await this.referralService.getSubInfoForReferral({
@@ -561,16 +706,14 @@ export class VendorService {
       throw new BadRequestException('Invalid or expired OTP');
     }
 
-    //need to unhide
-
     // 1. Verify OTP
-    // await RegisterUtils.verifyOtp(
-    //   otp,
-    //   existingOtp,
-    //   this.WHATSAPP_OTP_VERIFY,
-    //   this.WHATSAPP_SIGNATURE_HASH,
-    //   this.WHATSAPP_INTEGRATION_TOKEN,
-    // );
+    await RegisterUtils.verifyOtp(
+      otp,
+      existingOtp,
+      this.WHATSAPP_OTP_VERIFY,
+      this.WHATSAPP_SIGNATURE_HASH,
+      this.WHATSAPP_INTEGRATION_TOKEN,
+    );
 
     // 2. Get cached vendor data
     const parsedValue = await RegisterUtils.getCachedVendorData(
@@ -599,6 +742,7 @@ export class VendorService {
       let createVendorSub: Prisma.VendorSubscriptionCreateInput | undefined =
         undefined;
       let referrer: User | undefined;
+      let currentSubscriptionId: string | undefined;
 
       if (parsedValue.referralCode) {
         const createQuery = await this.referralService.getSubInfoForReferral({
@@ -607,6 +751,7 @@ export class VendorService {
         });
         createVendorSub = createQuery?.createVendorSubscriptionQuery;
         referrer = createQuery?.referrer;
+        currentSubscriptionId = createQuery?.currentSubscriptionId;
       }
 
       // 4. Create user & vendor inside a transaction
@@ -660,6 +805,16 @@ export class VendorService {
         });
 
         if (createVendorSub) {
+          if (currentSubscriptionId) {
+            await tx.vendorSubscription.update({
+              where: { id: currentSubscriptionId },
+              data: {
+                isRenewed: true,
+                renewalAlertSent: true,
+              },
+            });
+          }
+
           await tx.vendorSubscription.create({
             data: {
               ...createVendorSub,

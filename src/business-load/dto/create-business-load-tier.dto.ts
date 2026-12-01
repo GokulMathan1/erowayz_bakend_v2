@@ -10,7 +10,8 @@ import {
 
 export class CreateBusinessLoadTierDto {
   @ApiProperty({
-    description: 'Name of the business load tier (e.g. Normal, Light, Busy, MAX BUSY)',
+    description:
+      'Name of the business load tier (e.g. Normal, Light, Busy, MAX BUSY)',
     example: 'Busy',
   })
   @IsString()
@@ -44,24 +45,6 @@ export class CreateBusinessLoadTierDto {
   @IsString()
   @IsNotEmpty()
   color: string;
-
-  @ApiPropertyOptional({
-    description: 'Estimated customer wait-time display text',
-    example: '25-35 mins',
-  })
-  @IsOptional()
-  @IsString()
-  estimatedWaitTimeText?: string;
-
-  @ApiPropertyOptional({
-    description: 'Order index for sorting tiers (e.g. 0, 1, 2, ...)',
-    example: 3,
-    default: 0,
-  })
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  orderIndex?: number;
 
   @ApiPropertyOptional({
     description: 'Whether this load tier is active',

@@ -34,7 +34,8 @@ export class VendorReportController {
   constructor(private readonly vendorReportService: VendorReportService) {}
 
   @ApiOperation({
-    summary: 'Submit an inline vendor dispute/concern report for an Order or Booking',
+    summary:
+      'Submit an inline vendor dispute/concern report for an Order or Booking',
     description:
       'Allows authenticated vendors or staff to submit one text-only concern against an Order or Booking (e.g., customer refused COD payment). Hidden from customer.',
   })

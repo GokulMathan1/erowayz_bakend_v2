@@ -89,7 +89,8 @@ export class LoggingInterceptor implements NestInterceptor {
         },
         error: (err) => {
           const duration = Date.now() - startTime;
-          const statusCode = err?.status || err?.statusCode || res.statusCode || 500;
+          const statusCode =
+            err?.status || err?.statusCode || res.statusCode || 500;
 
           this.logger.warn(
             `${formatMethod(method)} ${originalUrl} ${formatStatus(statusCode)} ${formatDuration(duration)}`,

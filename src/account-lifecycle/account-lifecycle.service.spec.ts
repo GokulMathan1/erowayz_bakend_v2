@@ -86,7 +86,9 @@ describe('AccountLifecycleService', () => {
 
       await expect(
         service.selfDeleteAccount({ userId: 'cust-1' }),
-      ).rejects.toThrow('Cannot delete account while you have active customer orders in progress');
+      ).rejects.toThrow(
+        'Cannot delete account while you have active customer orders in progress',
+      );
     });
   });
 
@@ -148,7 +150,10 @@ describe('AccountLifecycleService', () => {
       const now = new Date();
       prismaMock.user.findMany.mockResolvedValue([
         { id: 'user-clean', accountStatus: AccountStatus.PENDING_DELETION },
-        { id: 'user-with-history', accountStatus: AccountStatus.PENDING_DELETION },
+        {
+          id: 'user-with-history',
+          accountStatus: AccountStatus.PENDING_DELETION,
+        },
       ]);
 
       // No active in-flight transactions
@@ -179,15 +184,33 @@ describe('AccountLifecycleService', () => {
       });
 
       prismaMock.bloodRequest.findMany = jest.fn().mockResolvedValue([]);
-      prismaMock.cart = { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) };
-      prismaMock.refreshToken = { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) };
-      prismaMock.fCMToken = { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) };
-      prismaMock.oTP = { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) };
-      prismaMock.notification = { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) };
-      prismaMock.bloodDetails = { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) };
-      prismaMock.favouriteCustomerForVendor = { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) };
-      prismaMock.favouriteVendorForCustomer = { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) };
-      prismaMock.bloodRequest.updateMany = jest.fn().mockResolvedValue({ count: 0 });
+      prismaMock.cart = {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      };
+      prismaMock.refreshToken = {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      };
+      prismaMock.fCMToken = {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      };
+      prismaMock.oTP = {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      };
+      prismaMock.notification = {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      };
+      prismaMock.bloodDetails = {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      };
+      prismaMock.favouriteCustomerForVendor = {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      };
+      prismaMock.favouriteVendorForCustomer = {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      };
+      prismaMock.bloodRequest.updateMany = jest
+        .fn()
+        .mockResolvedValue({ count: 0 });
 
       const result = await service.processScheduledDeletions();
 

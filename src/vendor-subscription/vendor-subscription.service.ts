@@ -3,6 +3,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ResponseService } from 'src/response/response.service';
@@ -32,9 +33,16 @@ import { buildQueryParams } from 'src/common/functions/buildQueryParams';
 import { MetadataService } from 'src/metadata/metadata.service';
 import { EasebuzzService } from 'src/easebuzz/easebuzz.service';
 import { PaymentError } from 'src/easebuzz/utils/payment-error.utils';
+import { FirebaseNotificationService } from 'src/firebase/firebase.notification.service';
+import {
+  NotificationIdentifier,
+  NotificationNavigationScreen,
+} from 'src/notification/constants/notification.constants';
 
 @Injectable()
 export class VendorSubscriptionService {
+  private readonly logger = new Logger(VendorSubscriptionService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly responseService: ResponseService,
@@ -43,6 +51,7 @@ export class VendorSubscriptionService {
     private readonly easebuzzService: EasebuzzService,
     private readonly manualRefundService: ManualRefundService,
     private readonly metaDataService: MetadataService,
+    private readonly firebaseNotificationService: FirebaseNotificationService,
   ) {}
 
   async getVendorSubscriptionForAdmin({
@@ -326,6 +335,16 @@ export class VendorSubscriptionService {
         plan.billingPeriod,
       );
 
+      // Mark the existing active subscription as renewed and alert processed
+      const prismaClient = tx ?? this.prisma;
+      await prismaClient.vendorSubscription.update({
+        where: { id: existingSubscriptionPlan.id },
+        data: {
+          isRenewed: true,
+          renewalAlertSent: true,
+        },
+      });
+
       return this.createSubscriptionEntry({
         payment,
         plan,
@@ -379,6 +398,16 @@ export class VendorSubscriptionService {
         existingSubscriptionPlan.endDate,
         subPlan.billingPeriod,
       );
+
+      // Mark the existing active subscription as renewed and alert processed
+      const prismaClient = tx ?? this.prisma;
+      await prismaClient.vendorSubscription.update({
+        where: { id: existingSubscriptionPlan.id },
+        data: {
+          isRenewed: true,
+          renewalAlertSent: true,
+        },
+      });
 
       return this.createSubscriptionEntry({
         plan: subPlan,
@@ -600,5 +629,160 @@ export class VendorSubscriptionService {
     });
 
     return newVendorFeatureUsage;
+  }
+
+  /**
+   * Scans active vendor subscriptions for:
+   * 1. Expiring soon (within 3 days): sends SUBSCRIPTION_EXPIRING_SOON alert, logs to Notification table.
+   * 2. Expired (endDate <= now): marks isActive = false, sends SUBSCRIPTION_EXPIRED alert, logs to Notification table.
+   */
+  async processSubscriptionExpiryAlerts() {
+    const now = new Date();
+    const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+
+    // 1. Expiring soon: active, not renewed, renewal alert not yet sent, endDate in (now, now + 3 days]
+    const expiringSoonSubs = await this.prisma.vendorSubscription.findMany({
+      where: {
+        isActive: true,
+        isRenewed: false,
+        renewalAlertSent: false,
+        endDate: {
+          gt: now,
+          lte: threeDaysFromNow,
+        },
+      },
+      include: {
+        vendor: {
+          select: {
+            id: true,
+            userId: true,
+          },
+        },
+      },
+    });
+
+    let expiringSentCount = 0;
+    let expiringSkippedCount = 0;
+
+    for (const sub of expiringSoonSubs) {
+      // Double-check if vendor already has a future/overlapping active subscription (e.g. referral or renewal)
+      const hasFutureSubscription =
+        await this.prisma.vendorSubscription.findFirst({
+          where: {
+            vendorId: sub.vendorId,
+            id: { not: sub.id },
+            isActive: true,
+            endDate: { gt: sub.endDate },
+          },
+          select: { id: true },
+        });
+
+      if (hasFutureSubscription) {
+        await this.prisma.vendorSubscription.update({
+          where: { id: sub.id },
+          data: { isRenewed: true, renewalAlertSent: true },
+        });
+        expiringSkippedCount++;
+        continue;
+      }
+
+      const daysLeft = Math.max(
+        1,
+        Math.ceil(
+          (sub.endDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000),
+        ),
+      );
+      const title = '⚠️ Subscription Expiring Soon!';
+      const content = `Your ${sub.planName} plan expires in ${daysLeft} day${daysLeft > 1 ? 's' : ''}. Renew now to keep your shop open and active.`;
+
+      await this.firebaseNotificationService.sendNotificationToAllSession({
+        receiverId: sub.vendor.userId,
+        isReceiverVendor: true,
+        title,
+        content,
+        identifier: NotificationIdentifier.SUBSCRIPTION_EXPIRING_SOON,
+        screen: NotificationNavigationScreen.SUBSCRIPTION_RENEWAL,
+        planName: sub.planName,
+        planId: sub.planId ?? '',
+        daysLeft: String(daysLeft),
+      });
+
+      await this.prisma.vendorSubscription.update({
+        where: { id: sub.id },
+        data: { renewalAlertSent: true },
+      });
+      expiringSentCount++;
+    }
+
+    // 2. Expired subscriptions: active in DB, but endDate <= now
+    const expiredSubs = await this.prisma.vendorSubscription.findMany({
+      where: {
+        isActive: true,
+        endDate: {
+          lte: now,
+        },
+      },
+      include: {
+        vendor: {
+          select: {
+            id: true,
+            userId: true,
+          },
+        },
+      },
+    });
+
+    let expiredSentCount = 0;
+    let expiredSkippedCount = 0;
+
+    for (const sub of expiredSubs) {
+      const hasActiveOrFutureSub = !sub.isRenewed
+        ? await this.prisma.vendorSubscription.findFirst({
+            where: {
+              vendorId: sub.vendorId,
+              id: { not: sub.id },
+              isActive: true,
+              endDate: { gt: now },
+            },
+            select: { id: true },
+          })
+        : null;
+
+      const isAlreadyCovered = sub.isRenewed || Boolean(hasActiveOrFutureSub);
+
+      await this.prisma.vendorSubscription.update({
+        where: { id: sub.id },
+        data: {
+          isActive: false,
+          ...(hasActiveOrFutureSub
+            ? { isRenewed: true, renewalAlertSent: true }
+            : {}),
+        },
+      });
+
+      // Only notify if not already renewed or covered by a future/referral subscription
+      if (!isAlreadyCovered) {
+        const title = '⛔ Subscription Expired';
+        const content = `Your ${sub.planName} plan has expired. Your shop has been paused. Please renew to resume operations.`;
+
+        await this.firebaseNotificationService.sendNotificationToAllSession({
+          receiverId: sub.vendor.userId,
+          isReceiverVendor: true,
+          title,
+          content,
+          identifier: NotificationIdentifier.SUBSCRIPTION_EXPIRED,
+          screen: NotificationNavigationScreen.SUBSCRIPTION_RENEWAL,
+          planName: sub.planName,
+          planId: sub.planId ?? '',
+        });
+        expiredSentCount++;
+      } else {
+        expiredSkippedCount++;
+      }
+    }
+
+    this.logger.log(
+      `Subscription alerts processed — ExpiringSoon: ${expiringSoonSubs.length} found (${expiringSentCount} alerted, ${expiringSkippedCount} skipped); Expired: ${expiredSubs.length} deactivated (${expiredSentCount} alerted, ${expiredSkippedCount} skipped).`,
+    );
   }
 }

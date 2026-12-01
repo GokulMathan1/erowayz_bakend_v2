@@ -2,15 +2,16 @@
  * ----- Services -----
  */
 model VendorServiceOption {
-  id                            String                          @id @default(uuid())
-  vendorId                      String
-  serviceOptionId               String
-  status                        Status                          @default(ACTIVE)
-  serviceOption                 ServiceOption                   @relation(fields: [serviceOptionId], references: [id])
-  vendor                        Vendor                          @relation(fields: [vendorId], references: [id])
-  cartItemVendorServiceOption   CartItemVendorServiceOption[]
-  orderItemVendorServiceOption  OrderItemVendorServiceOption[]
-  cartBannerVendorServiceOption CartBannerVendorServiceOption[]
+  id                             String                           @id @default(uuid())
+  vendorId                       String
+  serviceOptionId                String
+  status                         Status                           @default(ACTIVE)
+  serviceOption                  ServiceOption                    @relation(fields: [serviceOptionId], references: [id])
+  vendor                         Vendor                           @relation(fields: [vendorId], references: [id])
+  cartItemVendorServiceOption    CartItemVendorServiceOption[]
+  orderItemVendorServiceOption   OrderItemVendorServiceOption[]
+  cartBannerVendorServiceOption  CartBannerVendorServiceOption[]
+  orderBannerVendorServiceOption OrderBannerVendorServiceOption[]
 
   @@unique([vendorId, serviceOptionId])
   @@index([vendorId])

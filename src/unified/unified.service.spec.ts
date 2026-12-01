@@ -8,6 +8,7 @@ describe('UnifiedService', () => {
   let vendorRatingServiceMock: any;
   let responseServiceMock: any;
   let metadataServiceMock: any;
+  let businessLoadServiceMock: any;
 
   beforeEach(() => {
     prismaMock = {
@@ -74,11 +75,27 @@ describe('UnifiedService', () => {
       })),
     };
 
+    businessLoadServiceMock = {
+      getVendorBusinessLoad: jest.fn().mockResolvedValue({
+        vendorId: 'vendor-1',
+        activeOrdersCount: 2,
+        tier: {
+          id: 'tier-1',
+          name: 'Normal',
+          color: '#22C55E',
+          minOrders: 0,
+          maxOrders: 5,
+          isActive: true,
+        },
+      }),
+    };
+
     service = new UnifiedService(
       prismaMock,
       vendorRatingServiceMock,
       responseServiceMock,
       metadataServiceMock,
+      businessLoadServiceMock,
     );
   });
 
@@ -86,7 +103,11 @@ describe('UnifiedService', () => {
     it('returns product storefront with categories, items, and last delivered order', async () => {
       prismaMock.vendor.findUnique.mockResolvedValue({
         id: 'vendor-prod-1',
-        vendorType: { id: 'vt-1', name: 'Restaurant', type: VendorCategoryType.PRODUCT },
+        vendorType: {
+          id: 'vt-1',
+          name: 'Restaurant',
+          type: VendorCategoryType.PRODUCT,
+        },
         shopInfo: {
           id: 'shop-1',
           name: 'Tasty Bites',
@@ -115,7 +136,13 @@ describe('UnifiedService', () => {
       });
 
       prismaMock.category.findMany.mockResolvedValue([
-        { id: 'cat-1', name: 'Biryani', imageRef: null, relativeUrl: null, vendorTypeId: 'vt-1' },
+        {
+          id: 'cat-1',
+          name: 'Biryani',
+          imageRef: null,
+          relativeUrl: null,
+          vendorTypeId: 'vt-1',
+        },
       ]);
 
       prismaMock.item.findMany.mockResolvedValue([]);
@@ -148,7 +175,11 @@ describe('UnifiedService', () => {
     it('returns service storefront with serviceOptions, services, and last completed booking', async () => {
       prismaMock.vendor.findUnique.mockResolvedValue({
         id: 'vendor-serv-1',
-        vendorType: { id: 'vt-2', name: 'AC Repair', type: VendorCategoryType.SERVICE },
+        vendorType: {
+          id: 'vt-2',
+          name: 'AC Repair',
+          type: VendorCategoryType.SERVICE,
+        },
         shopInfo: {
           id: 'shop-2',
           name: 'Cool AC Services',
@@ -177,7 +208,14 @@ describe('UnifiedService', () => {
       });
 
       prismaMock.serviceOption.findMany.mockResolvedValue([
-        { id: 'so-1', name: 'Home Service', tamilName: null, relativeUrl: null, serviceOptImageRef: null, description: null },
+        {
+          id: 'so-1',
+          name: 'Home Service',
+          tamilName: null,
+          relativeUrl: null,
+          serviceOptImageRef: null,
+          description: null,
+        },
       ]);
 
       prismaMock.service.findMany.mockResolvedValue([
@@ -221,7 +259,11 @@ describe('UnifiedService', () => {
     it('returns banner storefront with banners and last completed banner booking', async () => {
       prismaMock.vendor.findUnique.mockResolvedValue({
         id: 'vendor-ban-1',
-        vendorType: { id: 'vt-3', name: 'Mega Offers', type: VendorCategoryType.BANNER },
+        vendorType: {
+          id: 'vt-3',
+          name: 'Mega Offers',
+          type: VendorCategoryType.BANNER,
+        },
         shopInfo: {
           id: 'shop-3',
           name: 'Offer World',

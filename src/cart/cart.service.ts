@@ -13,7 +13,7 @@ import { ItemService } from 'src/item/item.service';
 import { Response } from 'express';
 import { UpdateCartDto } from './dto/update-cart.dto';
 import { BannerService } from 'src/banner/banner.service';
-import { Cart, OfferType } from '@prisma/client';
+import { Cart } from '@prisma/client';
 import { MetadataService } from 'src/metadata/metadata.service';
 import { VendorServiceOptionService } from 'src/vendor-service-option/vendor-service-option.service';
 import { UpdateCartServiceDto } from './dto/update-cart-service.dto';
@@ -359,13 +359,19 @@ export class CartService {
       },
     });
 
-    const cart = await this.prisma.cart.findMany({
+    const carts = await this.prisma.cart.findMany({
       where: {
         userId,
       },
       select: {
         id: true,
         userId: true,
+        _count: {
+          select: {
+            cartItem: true,
+            cartBanner: true,
+          },
+        },
         vendor: {
           select: {
             id: true,
@@ -388,6 +394,14 @@ export class CartService {
       skip: offset,
       take: limit,
     });
+
+    const data = carts.map(({ _count, ...rest }) => ({
+      ...rest,
+      totalCartItems: _count.cartItem,
+      totalCartBanners: _count.cartBanner,
+      totalItemsCount: _count.cartItem + _count.cartBanner,
+    }));
+
     const meta = this.metaDataService.createMetaData({
       totalCount,
       offset,
@@ -399,7 +413,7 @@ export class CartService {
       initialDate,
       res,
       meta,
-      data: cart,
+      data,
       message: 'Cart fetched Successfully',
       statusCode: 200,
     });

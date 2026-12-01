@@ -1,6 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 
 export class GetNotificationsQueryDto {
   @ApiPropertyOptional({ default: 0, description: 'Pagination offset' })
@@ -28,7 +34,8 @@ export class GetNotificationsQueryDto {
   isRead?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Filter by common screen navigation identifier (e.g. NEW_ORDER, ORDER_STATUS_UPDATE, etc.)',
+    description:
+      'Filter by common screen navigation identifier (e.g. NEW_ORDER, ORDER_STATUS_UPDATE, etc.)',
     example: 'NEW_ORDER',
   })
   @IsOptional()

@@ -21,8 +21,6 @@ describe('BusinessLoadService', () => {
       minOrders: 0,
       maxOrders: 0,
       color: '#22C55E',
-      estimatedWaitTimeText: '10-15 mins',
-      orderIndex: 0,
       isActive: true,
     },
     {
@@ -31,8 +29,6 @@ describe('BusinessLoadService', () => {
       minOrders: 1,
       maxOrders: 1,
       color: '#84CC16',
-      estimatedWaitTimeText: '15-20 mins',
-      orderIndex: 1,
       isActive: true,
     },
     {
@@ -41,8 +37,6 @@ describe('BusinessLoadService', () => {
       minOrders: 2,
       maxOrders: 2,
       color: '#EAB308',
-      estimatedWaitTimeText: '20-25 mins',
-      orderIndex: 2,
       isActive: true,
     },
     {
@@ -51,8 +45,6 @@ describe('BusinessLoadService', () => {
       minOrders: 3,
       maxOrders: 3,
       color: '#F97316',
-      estimatedWaitTimeText: '25-35 mins',
-      orderIndex: 3,
       isActive: true,
     },
     {
@@ -61,8 +53,6 @@ describe('BusinessLoadService', () => {
       minOrders: 4,
       maxOrders: 4,
       color: '#EA580C',
-      estimatedWaitTimeText: '35-45 mins',
-      orderIndex: 4,
       isActive: true,
     },
     {
@@ -71,8 +61,6 @@ describe('BusinessLoadService', () => {
       minOrders: 5,
       maxOrders: null,
       color: '#DC2626',
-      estimatedWaitTimeText: '45+ mins',
-      orderIndex: 5,
       isActive: true,
     },
   ];
@@ -133,7 +121,7 @@ describe('BusinessLoadService', () => {
       expect(result).toEqual(mockTiers);
       expect(prismaMock.businessLoadTier.findMany).toHaveBeenCalledWith({
         where: { isActive: true },
-        orderBy: { orderIndex: 'asc' },
+        orderBy: { minOrders: 'asc' },
       });
       expect(redisMock.set).toHaveBeenCalledWith(
         CACHE_KEY_BUSINESS_LOAD_TIERS,
@@ -183,7 +171,6 @@ describe('BusinessLoadService', () => {
       expect(result.activeOrdersCount).toBe(0);
       expect(result.tier?.name).toBe('Normal');
       expect(result.tier?.color).toBe('#22C55E');
-      expect(result.tier?.estimatedWaitTimeText).toBe('10-15 mins');
     });
 
     it('should return Light tier when vendor has 1 active order', async () => {
@@ -214,7 +201,6 @@ describe('BusinessLoadService', () => {
       expect(result.activeOrdersCount).toBe(3);
       expect(result.tier?.name).toBe('Busy');
       expect(result.tier?.color).toBe('#F97316');
-      expect(result.tier?.estimatedWaitTimeText).toBe('25-35 mins');
     });
 
     it('should return Heavy tier when vendor has 4 active orders', async () => {
@@ -235,7 +221,6 @@ describe('BusinessLoadService', () => {
       expect(result.activeOrdersCount).toBe(5);
       expect(result.tier?.name).toBe('MAX BUSY');
       expect(result.tier?.color).toBe('#DC2626');
-      expect(result.tier?.estimatedWaitTimeText).toBe('45+ mins');
     });
 
     it('should return MAX BUSY tier when vendor has 12 active orders (unbounded)', async () => {
@@ -257,7 +242,7 @@ describe('BusinessLoadService', () => {
 
       expect(result).toEqual(mockTiers);
       expect(prismaMock.businessLoadTier.findMany).toHaveBeenCalledWith({
-        orderBy: { orderIndex: 'asc' },
+        orderBy: { minOrders: 'asc' },
       });
     });
 
@@ -267,8 +252,6 @@ describe('BusinessLoadService', () => {
         minOrders: 6,
         maxOrders: 8,
         color: '#991B1B',
-        estimatedWaitTimeText: '50-60 mins',
-        orderIndex: 6,
         isActive: true,
       };
 

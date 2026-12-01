@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentMethod } from '@prisma/client';
 import {
   IsEnum,
@@ -104,9 +104,8 @@ export class CreateOrderDto {
   })
   vendorServiceOptionIds?: string[];
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     description: 'Array of selected food preference UUIDs',
-    required: false,
     example: ['d4dd3724-e58e-4839-b1e5-21b0550ada01'],
     type: [String],
   })
@@ -117,6 +116,31 @@ export class CreateOrderDto {
     message: 'Each foodPreferenceId must be a string UUID',
   })
   foodPreferenceIds?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'The price/payable total displayed in the UI when placing order (used by server to verify prices have not changed)',
+    example: 250,
+  })
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'Price must be a valid number' },
+  )
+  @Min(0, { message: 'Price must be greater than or equal to 0' })
+  price?: number;
+
+  @ApiPropertyOptional({
+    description: 'Alias for price (expected total price)',
+    example: 250,
+  })
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'Expected price must be a valid number' },
+  )
+  @Min(0, { message: 'Expected price must be greater than or equal to 0' })
+  expectedPrice?: number;
 
   // Dummy property to hook in class-level validation
   @Validate(OrderConstraint)

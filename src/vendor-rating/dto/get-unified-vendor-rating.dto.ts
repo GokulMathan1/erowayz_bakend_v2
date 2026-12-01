@@ -59,7 +59,8 @@ export class GetUnifiedVendorRatingQueryDto {
 
   @ApiPropertyOptional({
     required: false,
-    description: 'Backward-compatible alias for isMyLastTransactionNeeded on Product orders',
+    description:
+      'Backward-compatible alias for isMyLastTransactionNeeded on Product orders',
   })
   @IsOptional()
   @Transform(({ value }) => value === true || value === 'true')
@@ -68,7 +69,8 @@ export class GetUnifiedVendorRatingQueryDto {
 
   @ApiPropertyOptional({
     required: false,
-    description: 'Backward-compatible alias for isMyLastTransactionNeeded on Service/Banner bookings',
+    description:
+      'Backward-compatible alias for isMyLastTransactionNeeded on Service/Banner bookings',
   })
   @IsOptional()
   @Transform(({ value }) => value === true || value === 'true')

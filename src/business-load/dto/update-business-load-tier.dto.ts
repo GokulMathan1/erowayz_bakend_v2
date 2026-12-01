@@ -40,23 +40,6 @@ export class UpdateBusinessLoadTierDto extends PartialType(
   color?: string;
 
   @ApiPropertyOptional({
-    description: 'Estimated wait-time display text',
-    example: '30-40 mins',
-  })
-  @IsOptional()
-  @IsString()
-  estimatedWaitTimeText?: string;
-
-  @ApiPropertyOptional({
-    description: 'Order index for sorting',
-    example: 3,
-  })
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  orderIndex?: number;
-
-  @ApiPropertyOptional({
     description: 'Whether tier is active',
     example: true,
   })

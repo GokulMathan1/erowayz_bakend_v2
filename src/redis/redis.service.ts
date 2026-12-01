@@ -15,6 +15,11 @@ export class RedisService {
     await this.redisClient.set(key, value, 'EX', ttl);
   }
 
+  async setNx(key: string, value: string, ttl: number): Promise<boolean> {
+    const res = await this.redisClient.set(key, value, 'EX', ttl, 'NX');
+    return res === 'OK';
+  }
+
   async get(key: string): Promise<string | null> {
     return await this.redisClient.get(key);
   }

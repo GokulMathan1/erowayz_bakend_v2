@@ -9,47 +9,47 @@ enum DayOfWeek {
 }
 
 model Vendor {
-  id                  String                @id @default(uuid())
-  userId              String                @unique
-  vendorTypeId        String
-  paymentMethod       PaymentMethod[]
+  id            String          @id @default(uuid())
+  userId        String          @unique
+  vendorTypeId  String
+  paymentMethod PaymentMethod[]
 
-  orderSettlement     OrderSettlement[]
-  banner              Banner[]
-  bannerBooking       BannerBooking[]
-  cart                Cart[]
-  item                Item[]
-  shopInfo            ShopInfo?
-  adminVendorCredit   AdminVendorCredit?
-  staff               Staff[]
-  vendorServiceOption   VendorServiceOption[]
-  serviceVendorKeyword  ServiceVendorKeyword[]
-  review                Review[]
-  bannerVendorItem      BannerVendorItem[]
-  vendorSubscription    VendorSubscription[]  @relation("VendorSubscriptionVendor")
-  referredSubscriptions VendorSubscription[] @relation("VendorSubscriptionReferredVendor")
-  service               Service[]
-  favouriteCustomerForVendor  FavouriteCustomerForVendor[]
-  favouriteVendorForCustomer  FavouriteVendorForCustomer[]
-  referralsMade     VendorReferral[] @relation("VendorReferralsMade")
-  referralsReceived VendorReferral[] @relation("VendorReferralsReceived")
-  bankDetail          BankDetail?
-  vendorRating        VendorRating[]
-  vendorReports       VendorReport[]
+  orderSettlement            OrderSettlement[]
+  banner                     Banner[]
+  bannerBooking              BannerBooking[]
+  cart                       Cart[]
+  item                       Item[]
+  shopInfo                   ShopInfo?
+  adminVendorCredit          AdminVendorCredit?
+  staff                      Staff[]
+  vendorServiceOption        VendorServiceOption[]
+  serviceVendorKeyword       ServiceVendorKeyword[]
+  review                     Review[]
+  bannerVendorItem           BannerVendorItem[]
+  vendorSubscription         VendorSubscription[]         @relation("VendorSubscriptionVendor")
+  referredSubscriptions      VendorSubscription[]         @relation("VendorSubscriptionReferredVendor")
+  service                    Service[]
+  favouriteCustomerForVendor FavouriteCustomerForVendor[]
+  favouriteVendorForCustomer FavouriteVendorForCustomer[]
+  referralsMade              VendorReferral[]             @relation("VendorReferralsMade")
+  referralsReceived          VendorReferral[]             @relation("VendorReferralsReceived")
+  bankDetail                 BankDetail?
+  vendorRating               VendorRating[]
+  vendorReports              VendorReport[]
+  vendorFoodPreferences      VendorFoodPreference[]
 
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  User                User                  @relation(fields: [userId], references: [id])
-  vendorType          VendorType            @relation(fields: [vendorTypeId], references: [id])
-
+  User       User       @relation(fields: [userId], references: [id])
+  vendorType VendorType @relation(fields: [vendorTypeId], references: [id])
 }
 
 model VendorReferral {
-  id          String   @id @default(uuid())
-  referrerId  String   // the vendor who refers
-  refereeId   String   // the vendor being referred
-  createdAt   DateTime @default(now())
+  id         String   @id @default(uuid())
+  referrerId String // the vendor who refers
+  refereeId  String // the vendor being referred
+  createdAt  DateTime @default(now())
 
   // relations
   referrer Vendor @relation("VendorReferralsMade", fields: [referrerId], references: [id])
@@ -57,9 +57,9 @@ model VendorReferral {
 }
 
 model VendorType {
-  id                String             @id @default(uuid())
-  name              String             @unique
-  tamilName         String?
+  id        String  @id @default(uuid())
+  name      String  @unique
+  tamilName String?
 
   imageRef          String?
   shopDynamicFields Json?
@@ -79,16 +79,16 @@ model VendorType {
   poster            Poster[]
   videoLink         VideoLink[]
 
-  user              User               @relation(fields: [creatorId], references: [id])
+  user User @relation(fields: [creatorId], references: [id])
 
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model ServiceOption {
-  id                  String                @id @default(uuid())
-  name                String
-  tamilName           String?
+  id        String  @id @default(uuid())
+  name      String
+  tamilName String?
 
   vendorTypeId        String
   createdAt           DateTime              @default(now())
@@ -96,7 +96,7 @@ model ServiceOption {
   description         String?
   relativeUrl         String?
   serviceOptImageRef  String?
-  status            Status             @default(ACTIVE)
+  status              Status                @default(ACTIVE)
   vendorType          VendorType            @relation(fields: [vendorTypeId], references: [id], onDelete: Cascade)
   vendorServiceOption VendorServiceOption[]
   service             Service[]
@@ -122,8 +122,8 @@ enum ShopType {
 }
 
 model ShopInfo {
-  id              String   @id @default(uuid())
-  vendorId        String   @unique
+  id              String                                @id @default(uuid())
+  vendorId        String                                @unique
   name            String
   nameTamil       String?
   address         String
@@ -133,37 +133,36 @@ model ShopInfo {
   shopImageRef    String?
   relativeUrl     String?
   shopCategoryId  String?
-  istermsAccepted Boolean  @default(false)
+  istermsAccepted Boolean                               @default(false)
   latitude        Float
   longitude       Float
   dynamicValues   Json?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  isShopOpen      Boolean  @default(false)
+  createdAt       DateTime                              @default(now())
+  updatedAt       DateTime                              @updatedAt
+  isShopOpen      Boolean                               @default(false)
   location        Unsupported("geography(Point,4326)")?
 
-  license         License?
-  shopWorkingHour ShopWorkingHour[]
-  vendorFeatureUsage  VendorFeatureUsage[]
-  vendor          Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  shopCategory    ShopCategory?   @relation(fields: [shopCategoryId], references: [id], onDelete: Cascade)
-  shopCity        ShopCity?   @relation(fields: [shopCityId], references: [id], onDelete: Cascade)
+  license            License?
+  shopWorkingHour    ShopWorkingHour[]
+  vendorFeatureUsage VendorFeatureUsage[]
+  vendor             Vendor               @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  shopCategory       ShopCategory?        @relation(fields: [shopCategoryId], references: [id], onDelete: Cascade)
+  shopCity           ShopCity?            @relation(fields: [shopCityId], references: [id], onDelete: Cascade)
 
   @@index([location], name: "shopinfo_location_idx", type: Gist)
   @@index([name])
-
 }
 
 model ShopWorkingHour {
-  id         String     @id @default(uuid())
-  shopId     String
-  area       String?
-  dayOfWeek  DayOfWeek
-  openTime   DateTime?
-  closeTime  DateTime?
-  isClosed   Boolean    @default(false)
+  id        String    @id @default(uuid())
+  shopId    String
+  area      String?
+  dayOfWeek DayOfWeek
+  openTime  DateTime?
+  closeTime DateTime?
+  isClosed  Boolean   @default(false)
 
-  shop       ShopInfo   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shop ShopInfo @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
   @@unique([shopId, dayOfWeek])
 }
@@ -177,21 +176,21 @@ enum LicenseType {
 }
 
 model License {
-  id                String   @id @default(uuid())
-  licenseNo         String   @unique
-  expiryDate        DateTime
-  relativeUrl       String?
-  image             String?
-  licenseCategoryId String
-  shopInfoId        String   @unique
-  isLicenseApproved Boolean  @default(false)
-  isKycConsentAccepted Boolean @default(false)
+  id                   String    @id @default(uuid())
+  licenseNo            String    @unique
+  expiryDate           DateTime
+  relativeUrl          String?
+  image                String?
+  licenseCategoryId    String
+  shopInfoId           String    @unique
+  isLicenseApproved    Boolean   @default(false)
+  isKycConsentAccepted Boolean   @default(false)
   kycConsentAcceptedAt DateTime?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  shopInfo          ShopInfo @relation(fields: [shopInfoId], references: [id], onDelete: Cascade)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  shopInfo             ShopInfo  @relation(fields: [shopInfoId], references: [id], onDelete: Cascade)
 
-  licenseCategory   LicenseCategory? @relation(fields: [licenseCategoryId],references: [id] ,onDelete: Cascade )
+  licenseCategory LicenseCategory? @relation(fields: [licenseCategoryId], references: [id], onDelete: Cascade)
 }
 
 /// ----- VendorType -----
@@ -223,24 +222,25 @@ enum BankPlatformType {
 }
 
 model BankDetail {
-  id                 String   @id @default(uuid())
-  accountHolderName  String
-  accountNumber      String
-  ifscCode           String
-  bankNameId         String
-  branchName         String
-  accountType        AccountType
-  bankPaymentTypeId  String
-  linkedPhoneNumber  String?
-  upiId              String?
-  isVerified          Boolean   @default(false)
-  vendorId           String    @unique
+  id                String      @id @default(uuid())
+  accountHolderName String
+  accountNumber     String
+  ifscCode          String
+  bankNameId        String
+  branchName        String
+  accountType       AccountType
+  bankPaymentTypeId String
+  linkedPhoneNumber String?
+  upiId             String?
+  isVerified        Boolean     @default(false)
+  vendorId          String      @unique
 
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  vendor             Vendor     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  bankNameRel        BankName?  @relation(fields: [bankNameId], references: [id], onDelete: Cascade)
-  bankPaymentRel     BankPaymentType?  @relation(fields: [bankPaymentTypeId], references: [id], onDelete: Cascade)
+  vendor         Vendor           @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  bankNameRel    BankName?        @relation(fields: [bankNameId], references: [id], onDelete: Cascade)
+  bankPaymentRel BankPaymentType? @relation(fields: [bankPaymentTypeId], references: [id], onDelete: Cascade)
+
   @@index([upiId])
 }

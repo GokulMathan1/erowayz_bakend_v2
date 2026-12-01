@@ -5,6 +5,10 @@ import {
   UserStatusBooleanMap,
 } from '../dto/get-vendor-query.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
+import {
+  buildShopInfoCityFilter,
+  isUuid,
+} from 'src/common/functions/city-filter.utils';
 
 export async function buildVendorWhereFilter({
   query,
@@ -30,10 +34,23 @@ export async function buildVendorWhereFilter({
     longitude,
     serviceOptionId,
     vendorId,
+    city,
+    shopCityId,
   } = query;
 
   if (latitude && longitude) {
     const filters: Prisma.Sql[] = [];
+
+    if (city || shopCityId) {
+      const targetCity = shopCityId || city;
+      if (isUuid(targetCity!)) {
+        filters.push(Prisma.sql`s."shopCityId" = ${targetCity}`);
+      } else {
+        filters.push(
+          Prisma.sql`(LOWER(sc.name) LIKE LOWER(${`%${targetCity}%`}) OR LOWER(sc."tamilName") LIKE LOWER(${`%${targetCity}%`}))`,
+        );
+      }
+    }
 
     if (vendorTypeId) {
       filters.push(Prisma.sql`vt.id = ${vendorTypeId}`);
@@ -76,6 +93,7 @@ export async function buildVendorWhereFilter({
   JOIN "VendorServiceOption" vso ON vso."vendorId" = s."vendorId"
   LEFT JOIN "VendorType" vt ON vt.id = v."vendorTypeId"
   LEFT JOIN "ServiceVendorKeyword" svk ON svk."vendorId" = v.id
+  LEFT JOIN "ShopCity" sc ON sc.id = s."shopCityId"
   WHERE s."location" IS NOT NULL
     AND ST_DWithin(
       s."location",
@@ -136,6 +154,14 @@ export async function buildVendorWhereFilter({
       some: {
         keywordId: keywordId,
       },
+    };
+  }
+
+  const cityFilter = buildShopInfoCityFilter(city, shopCityId);
+  if (cityFilter) {
+    where.shopInfo = {
+      ...(where.shopInfo as Prisma.ShopInfoWhereInput),
+      ...cityFilter,
     };
   }
 
@@ -284,9 +310,7 @@ export async function getVendorAvgRating({
   for (const r of legacyRatings) {
     if (r.vendorId) {
       ratingMap[r.vendorId] = {
-        overallRating: r._avg.rating
-          ? Number(r._avg.rating.toFixed(1))
-          : null,
+        overallRating: r._avg.rating ? Number(r._avg.rating.toFixed(1)) : null,
         totalRatings: r._count._all,
       };
     }

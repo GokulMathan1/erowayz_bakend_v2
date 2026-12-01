@@ -64,7 +64,10 @@ describe('create-vendor-report.utils', () => {
       const result = await resolveAndValidateVendorReportTarget({
         prisma: prismaMock,
         vendorId: 'vendor-123',
-        body: { bookingId: 'booking-uuid-1', reason: 'Customer never answered' },
+        body: {
+          bookingId: 'booking-uuid-1',
+          reason: 'Customer never answered',
+        },
       });
 
       expect(result).toEqual({
@@ -91,7 +94,10 @@ describe('create-vendor-report.utils', () => {
       const result = await resolveAndValidateVendorReportTarget({
         prisma: prismaMock,
         vendorId: 'vendor-123',
-        body: { bookingId: 'booking-uuid-2', reason: 'Customer cancelled at doorstep' },
+        body: {
+          bookingId: 'booking-uuid-2',
+          reason: 'Customer cancelled at doorstep',
+        },
       });
 
       expect(result).toEqual({

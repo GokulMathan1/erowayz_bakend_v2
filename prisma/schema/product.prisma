@@ -70,6 +70,7 @@ model Item {
   itemImage          ItemImage[]
   orderItems         OrderItem[]
   bannerItems        BannerItem[]
+  orderBannerItems   OrderBannerItem[]
   vendorFeatureUsage VendorFeatureUsage[]
   expiryDate         DateTime?
 

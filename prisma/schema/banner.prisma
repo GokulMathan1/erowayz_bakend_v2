@@ -61,7 +61,7 @@ model Banner {
   fgImageRef           String?
   fgImageRelativeUrl   String?
   fgImagePosition      fgBannerImagePosition?
-  minApplyValue        Int
+  minApplyValue        Int?
   offerType            OfferType
   offerValue           Int
   status               BannerStatus           @default(ACTIVE)
@@ -74,9 +74,14 @@ model Banner {
   bannerItems          BannerItem[]
   cartBanners          CartBanner[]
   orderBanners         OrderBanner[]
+  bannerReactions      BannerReaction[]
+  bannerViews          BannerView[]
+  viewsCount           Int                    @default(0)
+  likesCount           Int                    @default(0)
+  dislikesCount        Int                    @default(0)
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   productUnit ProductUnit? @relation(fields: [productUnitId], references: [id], onDelete: Cascade)
 
@@ -92,7 +97,7 @@ model KeywordBanner {
   keywordId String
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   banner  Banner  @relation(fields: [bannerId], references: [id], onDelete: Cascade)
   keyWord keyWord @relation(fields: [keywordId], references: [id], onDelete: Cascade)
@@ -116,7 +121,7 @@ model BannerItem {
   bannerId  String
   quantity  Float    @default(1.0)
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
   banner    Banner   @relation(fields: [bannerId], references: [id], onDelete: Cascade)
   item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
@@ -155,7 +160,7 @@ model BannerVendorItem {
   expiryDate             DateTime?
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   vendor      Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   productUnit ProductUnit? @relation(fields: [productUnitId], references: [id], onDelete: Cascade)
@@ -170,7 +175,43 @@ model BannerVendorItemsImage {
   relativeUrl        String
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   bannerVendorItem BannerVendorItem @relation(fields: [bannerVendorItemId], references: [id], onDelete: Cascade)
+}
+
+enum BannerReactionType {
+  LIKE
+  DISLIKE
+}
+
+model BannerReaction {
+  id           String             @id @default(uuid())
+  bannerId     String
+  userId       String
+  reactionType BannerReactionType
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  banner Banner @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bannerId, userId])
+  @@index([bannerId])
+  @@index([userId])
+}
+
+model BannerView {
+  id       String   @id @default(uuid())
+  bannerId String
+  userId   String
+  viewedAt DateTime @default(now())
+
+  banner Banner @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bannerId, userId])
+  @@index([bannerId])
+  @@index([userId])
 }

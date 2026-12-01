@@ -3,7 +3,8 @@ import { IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class AdminHardDeleteDto {
   @ApiPropertyOptional({
-    description: 'Admin audit reason for permanently deleting this user account',
+    description:
+      'Admin audit reason for permanently deleting this user account',
     example: 'Account fraud / user requested complete data wipe',
   })
   @IsOptional()

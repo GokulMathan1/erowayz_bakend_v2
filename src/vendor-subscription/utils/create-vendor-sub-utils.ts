@@ -26,11 +26,23 @@ export async function getSubscriptionPlanOrThrow(
 export function calculateEndDate(start: Date, billingPeriod: string): Date {
   const end = new Date(start);
   switch (billingPeriod) {
+    case 'WEEKLY':
+      end.setDate(end.getDate() + 7);
+      break;
+    case 'TWO_WEEKS':
+      end.setDate(end.getDate() + 14);
+      break;
     case 'MONTHLY':
       end.setMonth(end.getMonth() + 1);
       break;
-    case 'WEEKLY':
-      end.setDate(end.getDate() + 7);
+    case 'THREE_MONTHS':
+      end.setMonth(end.getMonth() + 3);
+      break;
+    case 'SIX_MONTHS':
+      end.setMonth(end.getMonth() + 6);
+      break;
+    case 'YEARLY':
+      end.setFullYear(end.getFullYear() + 1);
       break;
     default:
       throw new Error(`Unknown billing period: ${billingPeriod}`);

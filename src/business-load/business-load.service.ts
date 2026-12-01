@@ -19,8 +19,6 @@ export const DEFAULT_BUSINESS_LOAD_TIERS = [
     minOrders: 0,
     maxOrders: 0,
     color: '#22C55E',
-    estimatedWaitTimeText: '10-15 mins',
-    orderIndex: 0,
     isActive: true,
   },
   {
@@ -28,8 +26,6 @@ export const DEFAULT_BUSINESS_LOAD_TIERS = [
     minOrders: 1,
     maxOrders: 1,
     color: '#84CC16',
-    estimatedWaitTimeText: '15-20 mins',
-    orderIndex: 1,
     isActive: true,
   },
   {
@@ -37,8 +33,6 @@ export const DEFAULT_BUSINESS_LOAD_TIERS = [
     minOrders: 2,
     maxOrders: 2,
     color: '#EAB308',
-    estimatedWaitTimeText: '20-25 mins',
-    orderIndex: 2,
     isActive: true,
   },
   {
@@ -46,8 +40,6 @@ export const DEFAULT_BUSINESS_LOAD_TIERS = [
     minOrders: 3,
     maxOrders: 3,
     color: '#F97316',
-    estimatedWaitTimeText: '25-35 mins',
-    orderIndex: 3,
     isActive: true,
   },
   {
@@ -55,8 +47,6 @@ export const DEFAULT_BUSINESS_LOAD_TIERS = [
     minOrders: 4,
     maxOrders: 4,
     color: '#EA580C',
-    estimatedWaitTimeText: '35-45 mins',
-    orderIndex: 4,
     isActive: true,
   },
   {
@@ -64,8 +54,6 @@ export const DEFAULT_BUSINESS_LOAD_TIERS = [
     minOrders: 5,
     maxOrders: null,
     color: '#DC2626',
-    estimatedWaitTimeText: '45+ mins',
-    orderIndex: 5,
     isActive: true,
   },
 ];
@@ -109,7 +97,7 @@ export class BusinessLoadService {
 
     let tiers = await this.prisma.businessLoadTier.findMany({
       where: { isActive: true },
-      orderBy: { orderIndex: 'asc' },
+      orderBy: { minOrders: 'asc' },
     });
 
     // Auto-seed defaults if table is empty
@@ -123,7 +111,7 @@ export class BusinessLoadService {
 
       tiers = await this.prisma.businessLoadTier.findMany({
         where: { isActive: true },
-        orderBy: { orderIndex: 'asc' },
+        orderBy: { minOrders: 'asc' },
       });
     }
 
@@ -188,10 +176,11 @@ export class BusinessLoadService {
             id: matchedTier.id,
             name: matchedTier.name,
             color: matchedTier.color,
-            estimatedWaitTimeText: matchedTier.estimatedWaitTimeText,
             minOrders: matchedTier.minOrders,
             maxOrders: matchedTier.maxOrders,
-            orderIndex: matchedTier.orderIndex,
+            isActive: matchedTier.isActive,
+            createdAt: matchedTier.createdAt,
+            updatedAt: matchedTier.updatedAt,
           }
         : null,
     };
@@ -200,7 +189,7 @@ export class BusinessLoadService {
   // Admin: List all tiers (both active and inactive)
   async getAllTiersAdmin() {
     return await this.prisma.businessLoadTier.findMany({
-      orderBy: { orderIndex: 'asc' },
+      orderBy: { minOrders: 'asc' },
     });
   }
 
@@ -212,8 +201,6 @@ export class BusinessLoadService {
         minOrders: dto.minOrders,
         maxOrders: dto.maxOrders ?? null,
         color: dto.color,
-        estimatedWaitTimeText: dto.estimatedWaitTimeText ?? '15-20 mins',
-        orderIndex: dto.orderIndex ?? 0,
         isActive: dto.isActive ?? true,
       },
     });
@@ -239,10 +226,6 @@ export class BusinessLoadService {
         ...(dto.minOrders !== undefined && { minOrders: dto.minOrders }),
         ...(dto.maxOrders !== undefined && { maxOrders: dto.maxOrders }),
         ...(dto.color !== undefined && { color: dto.color }),
-        ...(dto.estimatedWaitTimeText !== undefined && {
-          estimatedWaitTimeText: dto.estimatedWaitTimeText,
-        }),
-        ...(dto.orderIndex !== undefined && { orderIndex: dto.orderIndex }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
       },
     });

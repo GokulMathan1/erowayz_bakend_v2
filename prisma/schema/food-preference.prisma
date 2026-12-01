@@ -8,6 +8,7 @@ model FoodPreference {
 
   subCategories        FoodPreferenceSubCategory[]
   orderFoodPreferences OrderFoodPreference[]
+  vendorPreferences    VendorFoodPreference[]
 
   @@index([isActive])
 }
@@ -37,5 +38,19 @@ model OrderFoodPreference {
 
   @@unique([orderId, foodPreferenceId])
   @@index([orderId])
+  @@index([foodPreferenceId])
+}
+
+model VendorFoodPreference {
+  id               String   @id @default(uuid())
+  vendorId         String
+  foodPreferenceId String
+  createdAt        DateTime @default(now())
+
+  vendor         Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  foodPreference FoodPreference @relation(fields: [foodPreferenceId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, foodPreferenceId])
+  @@index([vendorId])
   @@index([foodPreferenceId])
 }

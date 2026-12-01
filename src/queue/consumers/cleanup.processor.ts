@@ -82,4 +82,15 @@ export class CleanupProcessor {
       tempLastId = tempRegisters[tempRegisters.length - 1]?.id ?? null;
     }
   }
+
+  @Process('auto-expire-banners-job')
+  async autoExpireBanners(): Promise<void> {
+    await this.prisma.banner.updateMany({
+      where: {
+        status: 'ACTIVE',
+        endDateTime: { lt: new Date() },
+      },
+      data: { status: 'INACTIVE' },
+    });
+  }
 }

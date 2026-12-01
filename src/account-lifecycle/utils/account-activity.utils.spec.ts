@@ -11,7 +11,9 @@ describe('Account Activity Deletion Safety', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
       wallet: {
-        findUnique: jest.fn().mockResolvedValue({ lockedBalance: 50, locked: false }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ lockedBalance: 50, locked: false }),
       },
       payment: {
         findFirst: jest.fn().mockResolvedValue(null),
@@ -38,7 +40,9 @@ describe('Account Activity Deletion Safety', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
       wallet: {
-        findUnique: jest.fn().mockResolvedValue({ lockedBalance: 0, locked: false }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ lockedBalance: 0, locked: false }),
       },
       payment: {
         findFirst: jest.fn().mockResolvedValue(null),

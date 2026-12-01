@@ -50,6 +50,10 @@ import { createOrderId } from './utils/create-orderId';
 import { extractMilliSecond } from 'src/common/functions/extract_millisecond';
 import { CartItemWithItem } from 'src/cart/utils/cartItem_raw_types.utils';
 import { FirebaseNotificationService } from 'src/firebase/firebase.notification.service';
+import {
+  NotificationIdentifier,
+  NotificationNavigationScreen,
+} from 'src/notification/constants/notification.constants';
 import { GetAdminOrderQueryDto } from './dto/get-order-admin-query.dto';
 import { buildAdminOrderWhereFilter } from './utils/get-admin-order.utils';
 import {
@@ -74,6 +78,7 @@ import { VendorSubscriptionService } from 'src/vendor-subscription/vendor-subscr
 import { getCoinsLimit } from 'src/wallet/utils/vendor-topup.utils';
 import { PlatformFeeService } from 'src/platform-fee/platform-fee.service';
 import { EasebuzzService } from 'src/easebuzz/easebuzz.service';
+import { TrustBadgeService } from 'src/trust-badge/trust-badge.service';
 
 @Injectable()
 export class OrderService {
@@ -97,6 +102,7 @@ export class OrderService {
     private readonly errorLogService: ErrorLogService,
     private readonly vendorSubscriptionService: VendorSubscriptionService,
     private readonly platformFeeService: PlatformFeeService,
+    private readonly trustBadgeService: TrustBadgeService,
   ) {
     this.MAX_RETRIES = parseInt(
       configService.get<string>('ISOLATION_LEVEL_MAX_RETRIES') || '3',
@@ -762,12 +768,22 @@ export class OrderService {
     );
 
     //send notification
+    const trustStatus = await this.trustBadgeService.getCustomerTrustStats(
+      result.userId || userId,
+    );
+    const isTrusted = trustStatus.isTrustedCustomer;
+    const trustSuffix = isTrusted ? ' 🛡️ [Trusted Customer]' : '';
     await this.firebaseNotificationService.sendNotificationToAllSession({
       receiverId: item.vendor.userId,
       isReceiverVendor: true,
-      title: '🛒 New Order Received!',
-      content: `You’ve received a new order from ${result.orderedUser.name}. Tap to view order #${result.orderId}.`,
+      title: `🛒 New Order Received!${trustSuffix}`,
+      content: `You’ve received a new order from ${result.orderedUser.name}${isTrusted ? ' (🛡️ Trusted Customer)' : ''}. Tap to view order #${result.orderId}.`,
       vendorType: 'PRODUCT',
+      identifier: NotificationIdentifier.NEW_ORDER,
+      screen: NotificationNavigationScreen.ORDER_DETAILS,
+      orderId: result.orderId,
+      customerName: result.orderedUser.name,
+      isTrustedCustomer: String(isTrusted),
     });
 
     return this.response.successResponse({
@@ -858,6 +874,7 @@ export class OrderService {
 
     const validFoodPreferenceIds = await validateOrderFoodPreferences({
       prisma: this.prisma,
+      vendorId: cart.vendorId,
       foodPreferenceIds,
       cartItems: allCartItemsForPreferences,
     });
@@ -1021,12 +1038,22 @@ export class OrderService {
         );
 
         //send notification
+        const trustStatus = await this.trustBadgeService.getCustomerTrustStats(
+          result.userId || userId,
+        );
+        const isTrusted = trustStatus.isTrustedCustomer;
+        const trustSuffix = isTrusted ? ' 🛡️ [Trusted Customer]' : '';
         await this.firebaseNotificationService.sendNotificationToAllSession({
           receiverId: cart.vendor.userId,
           isReceiverVendor: true,
-          title: '🛒 New Order Received!',
-          content: `You’ve received a new order from ${result.orderedUser.name}. Tap to view order #${result.orderId}.`,
+          title: `🛒 New Order Received!${trustSuffix}`,
+          content: `You’ve received a new order from ${result.orderedUser.name}${isTrusted ? ' (🛡️ Trusted Customer)' : ''}. Tap to view order #${result.orderId}.`,
           vendorType: 'PRODUCT',
+          identifier: NotificationIdentifier.NEW_ORDER,
+          screen: NotificationNavigationScreen.ORDER_DETAILS,
+          orderId: result.orderId,
+          customerName: result.orderedUser.name,
+          isTrustedCustomer: String(isTrusted),
         });
 
         return this.response.successResponse({

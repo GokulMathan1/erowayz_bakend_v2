@@ -12,9 +12,7 @@ describe('VendorReportController', () => {
       getAllReportsAdmin: jest.fn().mockResolvedValue({ statusCode: 200 }),
       updateReportStatus: jest.fn().mockResolvedValue({ statusCode: 200 }),
     };
-    controller = new VendorReportController(
-      serviceMock as VendorReportService,
-    );
+    controller = new VendorReportController(serviceMock as VendorReportService);
   });
 
   it('should be defined', () => {
@@ -37,7 +35,11 @@ describe('VendorReportController', () => {
 
   it('delegates getAllReportsAdmin with query', async () => {
     const res = {} as any;
-    const query = { status: VendorReportStatus.PENDING, offset: '0', limit: '10' };
+    const query = {
+      status: VendorReportStatus.PENDING,
+      offset: '0',
+      limit: '10',
+    };
 
     await controller.getAllReportsAdmin(query, res);
 

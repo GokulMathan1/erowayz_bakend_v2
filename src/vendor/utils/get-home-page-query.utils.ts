@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { GetHomePageQueryDto } from '../dto/get-home-page-query.dto';
+import { buildShopInfoCityFilter } from 'src/common/functions/city-filter.utils';
 
 export enum MatchedBy {
   ITEM = 'item',
@@ -12,7 +13,15 @@ export enum MatchedBy {
 
 export function getHomePageUtils({ query }: { query: GetHomePageQueryDto }) {
   const where: Prisma.VendorWhereInput = {};
-  const { name } = query;
+  const { name, city, shopCityId } = query;
+
+  const cityFilter = buildShopInfoCityFilter(city, shopCityId);
+  if (cityFilter) {
+    where.shopInfo = {
+      ...(where.shopInfo as Prisma.ShopInfoWhereInput),
+      ...cityFilter,
+    };
+  }
 
   if (name) {
     const orConditions: Prisma.VendorWhereInput[] = [];

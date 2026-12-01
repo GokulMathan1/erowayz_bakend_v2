@@ -21,7 +21,9 @@ describe('LoggingInterceptor', () => {
       handle: () => of({ success: true }),
     };
 
-    const logSpy = jest.spyOn((interceptor as any).logger, 'log').mockImplementation();
+    const logSpy = jest
+      .spyOn((interceptor as any).logger, 'log')
+      .mockImplementation();
 
     interceptor.intercept(context, next).subscribe({
       next: (val) => {
@@ -29,12 +31,8 @@ describe('LoggingInterceptor', () => {
         expect(logSpy).toHaveBeenCalledWith(
           expect.stringContaining('/api/v2/test'),
         );
-        expect(logSpy).toHaveBeenCalledWith(
-          expect.stringContaining('GET'),
-        );
-        expect(logSpy).toHaveBeenCalledWith(
-          expect.stringContaining('200'),
-        );
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('GET'));
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('200'));
         done();
       },
     });
@@ -52,19 +50,17 @@ describe('LoggingInterceptor', () => {
       handle: () => throwError(() => ({ status: 404, message: 'Not found' })),
     };
 
-    const warnSpy = jest.spyOn((interceptor as any).logger, 'warn').mockImplementation();
+    const warnSpy = jest
+      .spyOn((interceptor as any).logger, 'warn')
+      .mockImplementation();
 
     interceptor.intercept(context, next).subscribe({
       error: () => {
         expect(warnSpy).toHaveBeenCalledWith(
           expect.stringContaining('/api/v2/fail'),
         );
-        expect(warnSpy).toHaveBeenCalledWith(
-          expect.stringContaining('POST'),
-        );
-        expect(warnSpy).toHaveBeenCalledWith(
-          expect.stringContaining('404'),
-        );
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('POST'));
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('404'));
         done();
       },
     });

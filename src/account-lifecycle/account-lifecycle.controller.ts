@@ -45,10 +45,7 @@ export class AccountLifecycleController {
   @Roles(Role.CUSTOMER, Role.VENDOR)
   @UseGuards(AuthGuard, RoleGuard)
   @Delete('self-delete')
-  async selfDelete(
-    @Req() req: Request,
-    @Body() body: SelfDeleteAccountDto,
-  ) {
+  async selfDelete(@Req() req: Request, @Body() body: SelfDeleteAccountDto) {
     const userId = extractUserIdFromRequest(req);
     return await this.accountLifecycleService.selfDeleteAccount({
       userId,

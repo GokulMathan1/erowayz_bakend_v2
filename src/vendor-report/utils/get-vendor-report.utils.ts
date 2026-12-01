@@ -56,10 +56,57 @@ export function buildAdminVendorReportWhereFilter({
           User: { mobile: { contains: trimmedSearch, mode: 'insensitive' } },
         },
       },
+      {
+        vendor: {
+          User: { email: { contains: trimmedSearch, mode: 'insensitive' } },
+        },
+      },
       { order: { orderId: { contains: trimmedSearch, mode: 'insensitive' } } },
+      {
+        order: {
+          orderedUser: {
+            name: { contains: trimmedSearch, mode: 'insensitive' },
+          },
+        },
+      },
+      {
+        order: {
+          orderedUser: {
+            email: { contains: trimmedSearch, mode: 'insensitive' },
+          },
+        },
+      },
+      {
+        order: {
+          orderedUser: {
+            mobile: { contains: trimmedSearch, mode: 'insensitive' },
+          },
+        },
+      },
       {
         booking: {
           bookedId: { contains: trimmedSearch, mode: 'insensitive' },
+        },
+      },
+      {
+        booking: {
+          bookedUser: {
+            name: { contains: trimmedSearch, mode: 'insensitive' },
+          },
+        },
+      },
+      {
+        booking: {
+          bookedUser: {
+            email: { contains: trimmedSearch, mode: 'insensitive' },
+          },
+        },
+      },
+      {
+        booking: {
+          bookedUser: {
+            mobile: { contains: trimmedSearch, mode: 'insensitive' },
+          },
         },
       },
     ];

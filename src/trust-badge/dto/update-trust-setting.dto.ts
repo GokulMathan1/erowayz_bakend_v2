@@ -3,7 +3,8 @@ import { IsBoolean, IsInt, IsOptional, IsString, Min } from 'class-validator';
 
 export class UpdateTrustSettingDto {
   @ApiProperty({
-    description: 'Number of completed orders required for trusted customer badge',
+    description:
+      'Number of completed orders required for trusted customer badge',
     example: 15,
     minimum: 1,
   })

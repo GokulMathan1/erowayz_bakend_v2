@@ -16,6 +16,7 @@ import { ConfigService } from '@nestjs/config';
 import { ErrorLogService } from 'src/error-log/error-log.service';
 import { VendorSubscriptionService } from 'src/vendor-subscription/vendor-subscription.service';
 import { PlatformFeeService } from 'src/platform-fee/platform-fee.service';
+import { TrustBadgeService } from 'src/trust-badge/trust-badge.service';
 import { OrderStatus, PaymentMethod, Role } from '@prisma/client';
 
 describe('OrderService', () => {
@@ -34,6 +35,7 @@ describe('OrderService', () => {
         create: jest.fn(),
         count: jest.fn().mockResolvedValue(0),
         findFirst: jest.fn(),
+        findMany: jest.fn(),
         update: jest.fn(),
       },
       orderItem: {
@@ -82,7 +84,10 @@ describe('OrderService', () => {
       providers: [
         OrderService,
         { provide: PrismaService, useValue: prismaMock },
-        { provide: MetadataService, useValue: {} },
+        {
+          provide: MetadataService,
+          useValue: { createMetaData: jest.fn().mockReturnValue({}) },
+        },
         { provide: ItemService, useValue: {} },
         { provide: BannerService, useValue: bannerServiceMock },
         { provide: VendorServiceOptionService, useValue: {} },
@@ -90,7 +95,10 @@ describe('OrderService', () => {
         { provide: CartService, useValue: cartServiceMock },
         { provide: VendorService, useValue: {} },
         { provide: OrderGateway, useValue: orderGatewayMock },
-        { provide: FirebaseNotificationService, useValue: firebaseNotificationServiceMock },
+        {
+          provide: FirebaseNotificationService,
+          useValue: firebaseNotificationServiceMock,
+        },
         { provide: WalletService, useValue: {} },
         { provide: EasebuzzService, useValue: {} },
         { provide: ConfigService, useValue: { get: jest.fn((key) => '3') } },
@@ -108,7 +116,22 @@ describe('OrderService', () => {
             }),
           },
         },
-        { provide: PlatformFeeService, useValue: { getFeesForOrdering: jest.fn().mockResolvedValue({ fee: 0 }) } },
+        {
+          provide: PlatformFeeService,
+          useValue: {
+            getFeesForOrdering: jest.fn().mockResolvedValue({ fee: 0 }),
+          },
+        },
+        {
+          provide: TrustBadgeService,
+          useValue: {
+            batchGetCustomerTrustStatus: jest.fn().mockResolvedValue(new Map()),
+            getCustomerTrustStats: jest.fn().mockResolvedValue({
+              isTrustedCustomer: false,
+              totalCompletedOrders: 0,
+            }),
+          },
+        },
       ],
     }).compile();
 
@@ -216,18 +239,39 @@ describe('OrderService', () => {
         },
       });
 
-      // Verify order created with OrderBanner data
+      // Verify regular orderItems only contains standalone cartItems (qty 1, not 3)
+      // and orderBanners contains combo banner with static snapshot fields & orderBannerItems
       expect(prismaMock.order.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
+            orderItems: {
+              create: [
+                expect.objectContaining({
+                  itemId: 'item-1',
+                  quantity: 1,
+                }),
+              ],
+            },
             orderBanners: {
               create: [
-                {
+                expect.objectContaining({
                   bannerId: 'ban-1',
                   bannerName: 'Combo Deal',
                   quantity: 2,
+                  originalPrice: 120,
+                  price: 100,
                   discountApplied: 40,
-                },
+                  orderBannerItems: {
+                    create: [
+                      expect.objectContaining({
+                        itemId: 'item-1',
+                        itemName: 'Item 1',
+                        quantity: 1,
+                        price: 100,
+                      }),
+                    ],
+                  },
+                }),
               ],
             },
           }),
@@ -276,7 +320,86 @@ describe('OrderService', () => {
           preferredPaymentMethod: PaymentMethod.CASH,
           res,
         }),
-      ).rejects.toThrow('Apologies, "Biryani" does not have sufficient stock. Required: 2. Please adjust your cart.');
+      ).rejects.toThrow(
+        'Apologies, "Biryani" does not have sufficient stock. Required: 2. Please adjust your cart.',
+      );
+    });
+
+    it('throws BadRequestException if expectedPrice does not match calculated cart price (price has changed)', async () => {
+      const cart = {
+        id: 'cart-1',
+        vendorId: 'ven-1',
+        vendor: {
+          id: 'ven-1',
+          userId: 'vendor-user-1',
+          shopInfo: { isShopOpen: true, name: 'Vendor Shop' },
+          status: 'ACTIVE',
+          User: { id: 'vendor-user-1', status: 'ACTIVE' },
+        },
+      };
+      cartServiceMock.findCartByUserId.mockResolvedValue(cart);
+
+      cartServiceMock.getAvailableCartData.mockResolvedValue({
+        totals: { total: 300, discountTotal: 250 },
+        cartItems: [],
+        cartBanners: [],
+        aggregatedRequirements: [],
+      });
+
+      const res = {} as any;
+      await expect(
+        (service as any).handleCartOrder({
+          userId: 'user-1',
+          cartId: 'cart-1',
+          preferredPaymentMethod: PaymentMethod.CASH,
+          res,
+          expectedPrice: 200, // Client saw 200, but cart recalculated to 250
+        }),
+      ).rejects.toThrow('Some prices have changed. Please refresh the cart.');
+    });
+
+    it('succeeds when expectedPrice matches calculated cart price', async () => {
+      const cart = {
+        id: 'cart-1',
+        vendorId: 'ven-1',
+        vendor: {
+          id: 'ven-1',
+          userId: 'vendor-user-1',
+          shopInfo: { isShopOpen: true, name: 'Vendor Shop' },
+          status: 'ACTIVE',
+          User: { id: 'vendor-user-1', status: 'ACTIVE' },
+        },
+      };
+      cartServiceMock.findCartByUserId.mockResolvedValue(cart);
+
+      cartServiceMock.getAvailableCartData.mockResolvedValue({
+        totals: { total: 300, discountTotal: 250 },
+        cartItems: [],
+        cartBanners: [],
+        aggregatedRequirements: [],
+      });
+
+      const createdOrder = {
+        id: 'ord-uuid-2',
+        orderId: 'OD-2026-0002',
+        orderStatus: 'PENDING',
+        totalPrice: 300,
+        finalPayableAmount: 250,
+        preferredPaymentMethod: 'CASH',
+        orderedUser: { name: 'Customer' },
+      };
+      prismaMock.order.create.mockResolvedValue(createdOrder);
+
+      const res = {} as any;
+      await expect(
+        (service as any).handleCartOrder({
+          userId: 'user-1',
+          cartId: 'cart-1',
+          preferredPaymentMethod: PaymentMethod.CASH,
+          res,
+          expectedPrice: 250, // Matches calculated discountTotal
+        }),
+      ).resolves.not.toThrow();
     });
   });
 
@@ -475,6 +598,135 @@ describe('OrderService', () => {
         expect.objectContaining({
           where: { id: 'ord-1' },
           data: expect.objectContaining({ orderStatus: 'CANCELLED' }),
+        }),
+      );
+    });
+  });
+
+  describe('Customer Trust Badge in Order GET endpoints', () => {
+    it('enriches orderedUser with trust status in getOrdersForVendor', async () => {
+      const vendorId = 'ven-1';
+      const mockVendor = { id: vendorId, name: 'Vendor 1' };
+      const mockOrders = [
+        {
+          id: 'ord-1',
+          userId: 'user-1',
+          orderedUser: { id: 'user-1', name: 'Trusted Customer' },
+        },
+      ];
+
+      (service as any).vendorService.findVendorById = jest
+        .fn()
+        .mockResolvedValue(mockVendor);
+      prismaMock.order.count.mockResolvedValue(1);
+      prismaMock.order.findMany.mockResolvedValue(mockOrders);
+      (service as any).trustBadgeService.batchGetCustomerTrustStatus = jest
+        .fn()
+        .mockResolvedValue(
+          new Map([
+            ['user-1', { isTrustedCustomer: true, totalCompletedOrders: 8 }],
+          ]),
+        );
+
+      const res = {} as any;
+      await service.getOrdersForVendor({
+        vendorId,
+        res,
+        query: {} as any,
+        offset: 0,
+        limit: 10,
+      });
+
+      expect(responseMock.successResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            orders: [
+              expect.objectContaining({
+                orderedUser: expect.objectContaining({
+                  isTrustedCustomer: true,
+                  totalCompletedOrders: 8,
+                }),
+              }),
+            ],
+          }),
+        }),
+      );
+    });
+
+    it('enriches orderedUser with trust status in getOrdersForAdmin', async () => {
+      const mockOrders = [
+        {
+          id: 'ord-1',
+          userId: 'user-2',
+          orderedUser: { name: 'Admin View Customer' },
+        },
+      ];
+
+      prismaMock.order.count.mockResolvedValue(1);
+      prismaMock.order.findMany.mockResolvedValue(mockOrders);
+      (service as any).trustBadgeService.batchGetCustomerTrustStatus = jest
+        .fn()
+        .mockResolvedValue(
+          new Map([
+            ['user-2', { isTrustedCustomer: false, totalCompletedOrders: 2 }],
+          ]),
+        );
+
+      const res = {} as any;
+      await service.getOrdersForAdmin({
+        res,
+        query: {} as any,
+        offset: 0,
+        limit: 10,
+      });
+
+      expect(responseMock.successResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              orderedUser: expect.objectContaining({
+                isTrustedCustomer: false,
+                totalCompletedOrders: 2,
+              }),
+            }),
+          ],
+        }),
+      );
+    });
+
+    it('enriches orderedUser with trust status in getOrderItems', async () => {
+      const orderId = 'ord-1';
+      const mockOrder = {
+        id: orderId,
+        userId: 'user-3',
+        orderedUser: { id: 'user-3', name: 'Customer Detail' },
+      };
+
+      (service as any).getOrderById = jest.fn().mockResolvedValue(mockOrder);
+      (service as any).getOrderItemsByOrder = jest.fn().mockResolvedValue([]);
+      (service as any).trustBadgeService.getCustomerTrustStats = jest
+        .fn()
+        .mockResolvedValue({
+          isTrustedCustomer: true,
+          totalCompletedOrders: 15,
+        });
+
+      const res = {} as any;
+      await service.getOrderItems({
+        res,
+        orderId,
+      });
+
+      expect(responseMock.successResponse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            order: expect.objectContaining({
+              orderedUser: expect.objectContaining({
+                isTrustedCustomer: true,
+                totalCompletedOrders: 15,
+              }),
+            }),
+          }),
         }),
       );
     });

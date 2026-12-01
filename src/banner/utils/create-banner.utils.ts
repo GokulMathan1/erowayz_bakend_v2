@@ -51,10 +51,31 @@ export const CreateBannerValidation = async ({
   if (!bannerLimit) {
     throw new BadRequestException('You are not allowed to access this feature');
   }
-  if (vendorFeatureUsageForQtyUpdate.usageCount >= bannerLimit) {
-    throw new BadRequestException(
-      'You have reached the limit to create the banner',
-    );
+
+  const isCreatingActive = body.status !== 'INACTIVE';
+  if (isCreatingActive) {
+    const activeBannersCount = await bannerService.prisma.banner.count({
+      where: {
+        vendorId,
+        status: 'ACTIVE',
+        endDateTime: { gte: new Date() },
+      },
+    });
+    if (activeBannersCount >= bannerLimit) {
+      throw new BadRequestException(
+        `Your plan allows up to ${bannerLimit} active banners. Please pause an existing active banner or upgrade your plan.`,
+      );
+    }
+  }
+
+  if (body.endDateTime) {
+    const bannerEnd = new Date(body.endDateTime);
+    const subEnd = new Date(currentVendorSubscription.endDate);
+    if (bannerEnd > subEnd) {
+      throw new BadRequestException(
+        'Banner end date cannot exceed your current subscription validity.',
+      );
+    }
   }
 
   if (body.productUnitId) {
@@ -179,7 +200,7 @@ export const buildCreateBannerData = ({
     endDateTime,
     offerType,
     offerValue,
-    minApplyValue: minApplyValue ?? 0,
+    minApplyValue: minApplyValue !== undefined ? minApplyValue : null,
     status: status ?? 'ACTIVE',
     nameTamil,
     titleTamil,

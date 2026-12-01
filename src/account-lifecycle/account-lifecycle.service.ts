@@ -355,10 +355,13 @@ export class AccountLifecycleService {
     for (const dueUser of dueUsers) {
       try {
         // 1. Check if user still has in-flight transactions or locked coins
-        const activeCheck = await checkActiveTransactionsForDeletion(this.prisma, {
-          userId: dueUser.id,
-          vendorId: dueUser.vendor?.id,
-        });
+        const activeCheck = await checkActiveTransactionsForDeletion(
+          this.prisma,
+          {
+            userId: dueUser.id,
+            vendorId: dueUser.vendor?.id,
+          },
+        );
 
         if (activeCheck.hasActiveTransactions) {
           this.logger.warn(
@@ -381,7 +384,8 @@ export class AccountLifecycleService {
           const result = await this.prisma.$transaction(async (tx) => {
             return await hardDeleteUserAndVendorRecords(tx, {
               userId: dueUser.id,
-              reason: 'Scheduled permanent hard delete (clean account with zero history)',
+              reason:
+                'Scheduled permanent hard delete (clean account with zero history)',
               deletionType: 'SCHEDULED_HARD_DELETE',
             });
           });
@@ -479,13 +483,7 @@ export class AccountLifecycleService {
   /**
    * Admin: Marks a coin refund as claimed.
    */
-  async claimRefund({
-    auditId,
-    notes,
-  }: {
-    auditId: string;
-    notes?: string;
-  }) {
+  async claimRefund({ auditId, notes }: { auditId: string; notes?: string }) {
     const audit = await this.prisma.accountDeletionAudit.findUnique({
       where: { id: auditId },
     });
@@ -495,14 +493,18 @@ export class AccountLifecycleService {
     }
 
     if (audit.refundClaimed) {
-      throw new BadRequestException('Refund has already been marked as claimed');
+      throw new BadRequestException(
+        'Refund has already been marked as claimed',
+      );
     }
 
     const updated = await this.prisma.accountDeletionAudit.update({
       where: { id: auditId },
       data: {
         refundClaimed: true,
-        notes: notes ? `${audit.notes ?? ''} | Claim note: ${notes}` : audit.notes,
+        notes: notes
+          ? `${audit.notes ?? ''} | Claim note: ${notes}`
+          : audit.notes,
       },
     });
 
