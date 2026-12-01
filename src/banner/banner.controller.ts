@@ -37,10 +37,13 @@ import { RoleGuard } from 'src/common/guards/role.guard';
 import { extractFileFromReq } from 'src/common/functions/bannerfunctions';
 import { GetBannerQuery } from './dto/get-banner-query.dto';
 import { GetPopularBannerQueryDto } from './dto/get-popularbanner-query.dto';
+import { GetOfferChipsQueryDto } from './dto/get-offer-chips-query.dto';
 import { GetBannerForAdminQueryDto } from './dto/get-banner-for-admin.dto';
 import { extractVendorSubFromRequest } from 'src/common/functions/extact-sub';
 import { FetchUserGuard } from 'src/common/guards/fetch-user.guard';
 import { extractUserFromRequest } from 'src/common/functions/extractUserId';
+import { SetBannerItemsDto } from './dto/manage-banner-items.dto';
+import { ReactBannerDto } from './dto/react-banner.dto';
 
 @ApiTags('banner')
 @Controller('banner')
@@ -67,11 +70,13 @@ export class BannerController {
       limit: Number(parsedQuery.limit),
       res,
       userRole: user?.role,
+      userId: user?.id,
     });
   }
 
   @ApiOperation({ summary: 'Get product banners with filtering options' })
   @Get('product')
+  @UseGuards(FetchUserGuard)
   async getBanner(
     @Req() req: Request,
     @Res() res: Response,
@@ -87,6 +92,7 @@ export class BannerController {
       limit: Number(query.limit),
       res,
       userRole: user?.role,
+      userId: user?.id,
     });
   }
 
@@ -110,13 +116,15 @@ export class BannerController {
 
   @ApiOperation({ summary: 'Get Popular banners with filtering options' })
   @Get('popular/:vendorType')
+  @UseGuards(FetchUserGuard)
   @ApiParam({
-    name: 'bannerType',
-    enum: BannerType,
+    name: 'vendorType',
+    enum: ['service', 'product'],
     required: true,
-    description: 'Type of the banner (e.g., PRODUCT, CATEGORY, etc.)',
+    description: 'Type of the banner (service or product)',
   })
-  async getPopularProductBanner(
+  async getPopularBanner(
+    @Req() req: Request,
     @Res() res: Response,
     @Query() query: GetPopularBannerQueryDto,
     @Param('vendorType') vendorType: string,
@@ -124,23 +132,96 @@ export class BannerController {
     if (vendorType !== 'service' && vendorType !== 'product') {
       throw new BadRequestException('Params either be service or product');
     }
+    const user: User | undefined = extractUserFromRequest(req);
+
     return await this.bannerService.getPopularityBanner({
       offset: Number(query.offset || '0'),
       limit: Number(query.limit || '10'),
       res,
       bannerType:
         vendorType === 'service' ? BannerType.PRODUCT : BannerType.REGULAR,
+      userId: user?.id,
+      userRole: user?.role,
+      city: query.city,
+      shopCityId: query.shopCityId,
+      offerRange: query.offerRange,
+      offerType: query.offerType,
+      minOfferValue: query.minOfferValue,
+      maxOfferValue: query.maxOfferValue,
+    });
+  }
+
+  @ApiOperation({
+    summary:
+      'Get offer range chips with live banner counts (PERCENTAGE & FLAT) in a single query',
+    description:
+      'Returns separate percentageChips (1-10, 11-20, 21-30, 31-40, 41-50, >50) and flatChips (0-50, 51-100, 101-200, 201-300, >300) with counts, supporting city/shopCityId and bannerType filters.',
+  })
+  @Get('offer-chips')
+  async getOfferChips(
+    @Res() res: Response,
+    @Query() query: GetOfferChipsQueryDto,
+  ) {
+    return await this.bannerService.getOfferChips({
+      res,
+      bannerType: query.bannerType,
+      city: query.city,
+      shopCityId: query.shopCityId,
+      inDateRange:
+        query.inDateRange === undefined ? true : query.inDateRange === 'true',
+      onlyNonZero:
+        query.onlyNonZero === undefined ? true : query.onlyNonZero === 'true',
     });
   }
 
   @ApiOperation({ summary: 'Get a banner by its ID' })
   @Get('getBannerById/:id')
+  @UseGuards(FetchUserGuard)
   @ApiParam({ name: 'id', type: String, description: 'The ID of the banner' })
-  async getBannerById(@Res() res: Response, @Param('id') bannerId: string) {
-    return await this.bannerService.getBannerById({ res, bannerId });
+  async getBannerById(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param('id') bannerId: string,
+  ) {
+    const user: User | undefined = extractUserFromRequest(req);
+    return await this.bannerService.getBannerById({
+      res,
+      bannerId,
+      userId: user?.id,
+      userRole: user?.role,
+    });
   }
 
-  @ApiOperation({ summary: 'Create a new banner' })
+  @ApiOperation({ summary: 'Like or dislike a banner (Customers only)' })
+  @ApiParam({ name: 'id', type: String, description: 'The ID of the banner' })
+  @ApiBody({ type: ReactBannerDto })
+  @Roles(Role.CUSTOMER)
+  @UseGuards(AuthGuard, RoleGuard)
+  @ApiBearerAuth()
+  @Post(':id/react')
+  async reactToBanner(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param('id') bannerId: string,
+    @Body() body: ReactBannerDto,
+  ) {
+    const user = extractUserFromRequest(req);
+    if (!user) {
+      throw new BadRequestException('User not authenticated');
+    }
+    return await this.bannerService.reactToBanner({
+      bannerId,
+      userId: user.id,
+      reaction: body.reaction,
+      res,
+    });
+  }
+
+  @ApiOperation({
+    summary: 'Create a new banner (Regular Common Shop or Street Food Combo)',
+    description:
+      'Creates a banner for vendors. For Common Shop (BANNER category), qty, productUnitId, originalPricePerUnit, and minApplyValue are required. For Street Food (PRODUCT category), those fields are omitted/not needed as dishes are packaged via combo items.',
+  })
   @ApiBody({ type: CreateBannerDto })
   @Roles(Role.VENDOR, Role.STAFF)
   @UseGuards(AuthGuard, RoleGuard)
@@ -321,6 +402,31 @@ export class BannerController {
       res,
       bannerId,
       vendorId: extractVendorIdFromRequest(req),
+    });
+  }
+
+  @ApiOperation({ summary: 'Set combo items for a banner' })
+  @ApiBody({ type: SetBannerItemsDto })
+  @Roles(Role.VENDOR, Role.STAFF)
+  @UseGuards(AuthGuard, RoleGuard)
+  @Post(':id/items')
+  @ApiBearerAuth()
+  @ApiParam({
+    name: 'id',
+    type: String,
+    description: 'The ID of the banner',
+  })
+  async setBannerItems(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param('id') bannerId: string,
+    @Body() body: SetBannerItemsDto,
+  ) {
+    return await this.bannerService.setBannerItems({
+      res,
+      bannerId,
+      vendorId: extractVendorIdFromRequest(req),
+      items: body.items,
     });
   }
 }

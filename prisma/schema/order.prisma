@@ -21,86 +21,90 @@ enum OrderPaymentStatus {
 }
 
 model Order {
-  id                          String             @id @default(uuid())
-  preferredPaymentMethod      PaymentMethod      @default(CASH)
-  userId                      String
-  declineType                 DeclineByType?
-  declinedBy                  String?
-  bannerId                    String?
-  bannerOfferType             OfferType?
-  bannerOfferValue            Float?
-  bannerTitle                 String?
-  expiryAt                    DateTime
-  finalPayableAmount           Float
-  totalPrice                  Float
-  orderId                     String              @unique
-  orderStatus                 OrderStatus         @default(PENDING)
-  platformFee                 Int          @default(0)
+  id                     String         @id @default(uuid())
+  preferredPaymentMethod PaymentMethod  @default(CASH)
+  userId                 String
+  declineType            DeclineByType?
+  declinedBy             String?
+  bannerId               String?
+  bannerOfferType        OfferType?
+  bannerOfferValue       Float?
+  bannerTitle            String?
+  expiryAt               DateTime
+  finalPayableAmount     Float
+  totalPrice             Float
+  orderId                String         @unique
+  orderStatus            OrderStatus    @default(PENDING)
+  platformFee            Int            @default(0)
 
-  createdAt                   DateTime           @default(now())
-  updatedAt                   DateTime           @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
-  declinedUser          User?              @relation("DeclinedUser", fields: [declinedBy], references: [id])
-  orderedUser           User               @relation("OrderedUser", fields: [userId], references: [id])
-  orderItems            OrderItem[]
-  userReport            UserReport[]
-  orderPayment          OrderPayment?
+  declinedUser         User?                 @relation("DeclinedUser", fields: [declinedBy], references: [id])
+  orderedUser          User                  @relation("OrderedUser", fields: [userId], references: [id])
+  orderItems           OrderItem[]
+  userReport           UserReport[]
+  customerReport       CustomerReport?
+  vendorReport         VendorReport?
+  orderFoodPreferences OrderFoodPreference[]
+  orderBanners         OrderBanner[]
+  orderPayment         OrderPayment?
 
   // @@index([orderStatus])
   // @@index([orderStatus, expiryAt, id])
 }
 
 model OrderPayment {
-  id             String             @id @default(uuid())
-  orderId        String   @unique
-  paymentId      String?  @unique
-  walletTransactionId String? @unique
-  type           OrderPaymentType
-  paidedAmount   Float              @default(0)
-  status         OrderPaymentStatus @default(COMPLETED)
+  id                  String             @id @default(uuid())
+  orderId             String             @unique
+  paymentId           String?            @unique
+  walletTransactionId String?            @unique
+  type                OrderPaymentType
+  paidedAmount        Float              @default(0)
+  status              OrderPaymentStatus @default(COMPLETED)
 
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
-  order          Order              @relation(fields: [orderId], references: [id])
+  order Order @relation(fields: [orderId], references: [id])
 
   payment           Payment?           @relation(fields: [paymentId], references: [id])
-  walletTransaction WalletTransaction?  @relation(fields: [walletTransactionId], references: [id])
+  walletTransaction WalletTransaction? @relation(fields: [walletTransactionId], references: [id])
 
   @@index([orderId])
 }
 
 model OrderItem {
-  id                    String              @id @default(uuid())
-  orderId               String
-  itemId                String
-  quantity              Float
-  price                 Float
-  discountPrice         Float?
-  review                Review?
+  id            String  @id @default(uuid())
+  orderId       String
+  itemId        String
+  quantity      Float
+  price         Float
+  discountPrice Float?
+  review        Review?
 
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
-  orderItemVendorServiceOption  OrderItemVendorServiceOption[]
-  item                  Item                @relation(fields: [itemId], references: [id])
-  order                 Order               @relation(fields: [orderId], references: [id])
+  orderItemVendorServiceOption OrderItemVendorServiceOption[]
+  item                         Item                           @relation(fields: [itemId], references: [id])
+  order                        Order                          @relation(fields: [orderId], references: [id])
 
   @@unique([itemId, orderId])
 }
 
 model OrderItemVendorServiceOption {
-  id                    String              @id @default(uuid())
+  id                    String @id @default(uuid())
   cartItemId            String
   vendorServiceOptionId String
 
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
-  vendorServiceOption   VendorServiceOption @relation(fields: [vendorServiceOptionId], references: [id])
-  orderItem             OrderItem            @relation(fields: [cartItemId], references: [id])
+  vendorServiceOption VendorServiceOption @relation(fields: [vendorServiceOptionId], references: [id])
+  orderItem           OrderItem           @relation(fields: [cartItemId], references: [id])
 
-  @@unique([cartItemId,vendorServiceOptionId])
+  @@unique([cartItemId, vendorServiceOptionId])
 }
 
 enum PaymentMethod {
@@ -114,4 +118,62 @@ enum DeclineByType {
   CUSTOMER
   SYSTEM
   STAFF
+}
+
+model OrderBanner {
+  id              String     @id @default(uuid())
+  orderId         String
+  bannerId        String?
+  bannerName      String
+  quantity        Int        @default(1)
+  originalPrice   Float      @default(0)
+  price           Float      @default(0)
+  discountApplied Float      @default(0)
+  offerType       OfferType?
+  offerValue      Float?
+  fgImageRef      String?
+  bgImageRef      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  order                          Order                            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  banner                         Banner?                          @relation(fields: [bannerId], references: [id], onDelete: SetNull)
+  orderBannerItems               OrderBannerItem[]
+  orderBannerVendorServiceOption OrderBannerVendorServiceOption[]
+
+  @@index([orderId])
+  @@index([bannerId])
+}
+
+model OrderBannerItem {
+  id            String  @id @default(uuid())
+  orderBannerId String
+  itemId        String?
+  itemName      String
+  quantity      Float
+  price         Float
+  discountPrice Float?
+
+  createdAt DateTime @default(now())
+
+  orderBanner OrderBanner @relation(fields: [orderBannerId], references: [id], onDelete: Cascade)
+  item        Item?       @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([orderBannerId])
+  @@index([itemId])
+}
+
+model OrderBannerVendorServiceOption {
+  id                    String @id @default(uuid())
+  orderBannerId         String
+  vendorServiceOptionId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  vendorServiceOption VendorServiceOption @relation(fields: [vendorServiceOptionId], references: [id], onDelete: Cascade)
+  orderBanner         OrderBanner         @relation(fields: [orderBannerId], references: [id], onDelete: Cascade)
+
+  @@unique([orderBannerId, vendorServiceOptionId])
 }

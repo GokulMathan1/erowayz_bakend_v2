@@ -27,6 +27,8 @@ import { UpdateItemStatus } from './dto/update-itemstatus.dto';
 import { MetadataService } from 'src/metadata/metadata.service';
 import { buildItemWhereFilter } from './function/getServicehelper';
 import { buildQueryParams } from 'src/common/functions/buildQueryParams';
+import { buildShopInfoCityFilter } from 'src/common/functions/city-filter.utils';
+import { calculateBayesianScore } from 'src/common/functions/rating.utils';
 import { GetItemQueryDto } from './dto/get-item-query.dto';
 import { UpdateItemVerification } from './utils/update-item.utils';
 import { getItemWithAvgRating, includeItem } from './utils/get-item.utils';
@@ -121,13 +123,19 @@ export class ItemService {
     offset,
     limit,
     userId,
+    city,
+    shopCityId,
   }: {
     res: Response;
     offset: number;
     limit: number;
     userId?: string;
+    city?: string;
+    shopCityId?: string;
   }) {
     const initialDate = new Date();
+
+    const cityFilter = buildShopInfoCityFilter(city, shopCityId);
 
     const where: Prisma.ItemWhereInput = {
       vendor: {
@@ -136,27 +144,24 @@ export class ItemService {
         },
         shopInfo: {
           isShopOpen: true,
+          ...(cityFilter ? (cityFilter as Prisma.ShopInfoWhereInput) : {}),
         },
         vendorType: {
           type: 'PRODUCT',
         },
       },
     };
-    const totalCount = await this.prisma.item.count({ where });
 
-    const items = await this.prisma.item.findMany({
+    const candidateItems = await this.prisma.item.findMany({
       where,
-      skip: offset,
-      take: limit,
-      include: includeItem(userId),
-      orderBy: {
-        productstatus: 'asc',
-      },
+      select: { id: true, createdAt: true, productstatus: true },
     });
 
-    const itemWithVendor = await getItemWithAvgRating({
-      items,
-      prisma: this.prisma,
+    const totalCount = candidateItems.length;
+
+    const queries = buildQueryParams({
+      city,
+      shopCityId,
     });
 
     const meta = this.metaDataService.createMetaData({
@@ -164,11 +169,115 @@ export class ItemService {
       offset,
       limit,
       path: 'item/popular',
+      queries,
+    });
+
+    if (totalCount === 0) {
+      return this.responseService.successResponse({
+        res,
+        data: [],
+        meta,
+        message: 'Popular Items retrieved successfully',
+        statusCode: 200,
+        initialDate,
+      });
+    }
+
+    const itemIds = candidateItems.map((i) => i.id);
+
+    // Query item ratings from Review
+    const avgRatings = await this.prisma.$queryRaw<
+      Array<{ itemId: string; avg_rating: number; total_ratings: number }>
+    >`
+      SELECT
+        oi."itemId",
+        AVG(r.rating::numeric) as avg_rating,
+        COUNT(r.id)::int as total_ratings
+      FROM "Review" r
+      INNER JOIN "OrderItem" oi ON r."orderItemId" = oi.id
+      WHERE oi."itemId" = ANY(${itemIds})
+        AND r.rating IS NOT NULL
+      GROUP BY oi."itemId"
+    `;
+
+    const ratingMap = new Map<
+      string,
+      { avgRating: number; totalRatings: number }
+    >();
+    for (const r of avgRatings) {
+      ratingMap.set(r.itemId, {
+        avgRating: Number(Number(r.avg_rating).toFixed(1)),
+        totalRatings: Number(r.total_ratings),
+      });
+    }
+
+    // Compute Bayesian score for ranking
+    const scoredItems = candidateItems.map((item) => {
+      const ratingInfo = ratingMap.get(item.id);
+      const avg = ratingInfo?.avgRating ?? null;
+      const count = ratingInfo?.totalRatings ?? 0;
+      const score = calculateBayesianScore(avg, count);
+      return {
+        id: item.id,
+        createdAt: item.createdAt,
+        productstatus: item.productstatus,
+        score,
+        avgRating: avg,
+        totalRatings: count,
+      };
+    });
+
+    // Sort: Available first, then highest Bayesian score, totalRatings, avgRating, createdAt desc
+    scoredItems.sort((a, b) => {
+      if (a.productstatus !== b.productstatus) {
+        if (a.productstatus === ProductStatus.AVAILABLE) return -1;
+        if (b.productstatus === ProductStatus.AVAILABLE) return 1;
+      }
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.totalRatings !== a.totalRatings) return b.totalRatings - a.totalRatings;
+      if ((b.avgRating ?? 0) !== (a.avgRating ?? 0)) return (b.avgRating ?? 0) - (a.avgRating ?? 0);
+      return b.createdAt.getTime() - a.createdAt.getTime();
+    });
+
+    const pagedItemIds = scoredItems
+      .slice(offset, offset + limit)
+      .map((i) => i.id);
+
+    if (pagedItemIds.length === 0) {
+      return this.responseService.successResponse({
+        res,
+        data: [],
+        meta,
+        message: 'Popular Items retrieved successfully',
+        statusCode: 200,
+        initialDate,
+      });
+    }
+
+    const items = await this.prisma.item.findMany({
+      where: {
+        id: { in: pagedItemIds },
+      },
+      include: includeItem(userId),
+    });
+
+    const itemMap = new Map(items.map((i) => [i.id, i]));
+    const orderedItems = pagedItemIds
+      .map((id) => itemMap.get(id))
+      .filter((i): i is NonNullable<typeof i> => !!i);
+
+    const itemWithRating = orderedItems.map((item) => {
+      const ratingInfo = ratingMap.get(item.id);
+      return {
+        ...item,
+        avgRating: ratingInfo?.avgRating ?? null,
+        totalRatings: ratingInfo?.totalRatings ?? 0,
+      };
     });
 
     return this.responseService.successResponse({
       res,
-      data: itemWithVendor,
+      data: itemWithRating,
       meta,
       message: 'Popular Items retrieved successfully',
       statusCode: 200,
@@ -237,7 +346,7 @@ export class ItemService {
       const item = await this.prisma.item.create({
         data: {
           name: body.name,
-          description: body.description,
+          description: body.description ?? null,
           price: body.price,
           discountPrice: body.discountPrice,
           productUnitId: body.productUnitId,
@@ -338,7 +447,9 @@ export class ItemService {
     const updateQuery = {
       data: {
         ...(body.name && { name: body.name }),
-        ...(body.description && { description: body.description }),
+        ...(body.description !== undefined && {
+          description: body.description === '' ? null : body.description,
+        }),
         ...(body.price && { price: body.price }),
         ...(body.discountPrice && { discountPrice: body.discountPrice }),
         ...(body.productUnitId && { productUnitId: body.productUnitId }),

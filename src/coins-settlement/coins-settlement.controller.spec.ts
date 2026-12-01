@@ -11,7 +11,9 @@ describe('CoinsSettlementController', () => {
       providers: [CoinsSettlementService],
     }).compile();
 
-    controller = module.get<CoinsSettlementController>(CoinsSettlementController);
+    controller = module.get<CoinsSettlementController>(
+      CoinsSettlementController,
+    );
   });
 
   it('should be defined', () => {

@@ -11,6 +11,8 @@ import { VendorSubscriptionModule } from 'src/vendor-subscription/vendor-subscri
 import { OrderPaymentModule } from 'src/order-payment/order-payment.module';
 import { VendorShopCloseProcessor } from './consumers/close-shop-processor';
 import { CleanupProcessor } from './consumers/cleanup.processor';
+import { BannerViewProcessor } from './consumers/banner-view.processor';
+import { SubscriptionExpiryProcessor } from './consumers/subscription-expiry.processor';
 import { EasebuzzModule } from 'src/easebuzz/easebuzz.module';
 
 @Module({
@@ -36,6 +38,12 @@ import { EasebuzzModule } from 'src/easebuzz/easebuzz.module';
       },
       {
         name: 'cleanup', // NEW QUEUE
+      },
+      {
+        name: 'bannerViews',
+      },
+      {
+        name: 'subscriptionAlerts',
       },
     ),
     BullBoardModule.forFeature(
@@ -67,6 +75,14 @@ import { EasebuzzModule } from 'src/easebuzz/easebuzz.module';
         name: 'cleanup',
         adapter: BullAdapter,
       },
+      {
+        name: 'bannerViews',
+        adapter: BullAdapter,
+      },
+      {
+        name: 'subscriptionAlerts',
+        adapter: BullAdapter,
+      },
     ),
     forwardRef(() => WalletModule),
     forwardRef(() => VendorSubscriptionModule),
@@ -80,6 +96,8 @@ import { EasebuzzModule } from 'src/easebuzz/easebuzz.module';
     ProcessPaymentProcessor,
     VendorShopCloseProcessor,
     CleanupProcessor,
+    BannerViewProcessor,
+    SubscriptionExpiryProcessor,
   ],
   exports: [
     BullModule,
@@ -89,6 +107,8 @@ import { EasebuzzModule } from 'src/easebuzz/easebuzz.module';
     ProcessPaymentProcessor,
     VendorShopCloseProcessor,
     CleanupProcessor,
+    BannerViewProcessor,
+    SubscriptionExpiryProcessor,
   ],
 })
 export class QueueModule {}

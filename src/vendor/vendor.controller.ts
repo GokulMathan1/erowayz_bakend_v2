@@ -112,7 +112,7 @@ export class VendorController {
   @ApiOperation({ summary: 'Get Popular vendors with filtering options' })
   @Get('popular')
   @UseGuards(FetchUserGuard)
-  async getPopularProductBanner(
+  async getPopularVendor(
     @Req() req: Request,
     @Res() res: Response,
     @Query() query: GetPopularVendorQueryDto,
@@ -123,6 +123,8 @@ export class VendorController {
       limit: Number(query.limit || '10'),
       res,
       userId: user?.id || undefined,
+      city: query.city,
+      shopCityId: query.shopCityId,
     });
   }
 

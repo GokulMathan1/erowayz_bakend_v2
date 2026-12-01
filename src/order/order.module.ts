@@ -10,6 +10,7 @@ import { OrderGatewayModule } from 'src/order-gateway/order-gateway.module';
 import { WalletModule } from 'src/wallet/wallet.module';
 import { PlatformFeeModule } from 'src/platform-fee/platform-fee.module';
 import { EasebuzzModule } from 'src/easebuzz/easebuzz.module';
+import { TrustBadgeModule } from 'src/trust-badge/trust-badge.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { EasebuzzModule } from 'src/easebuzz/easebuzz.module';
     WalletModule,
     PlatformFeeModule,
     EasebuzzModule,
+    TrustBadgeModule,
   ],
   controllers: [OrderController],
   providers: [OrderService],

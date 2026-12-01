@@ -23,6 +23,7 @@ enum TermsAndConditionType {
     COINS
     UPI
     BLOOD
+    LICENSE
 }
 
 model LicenseCategory {

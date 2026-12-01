@@ -15,6 +15,7 @@ import { Prisma, VendorCategoryType } from '@prisma/client';
 import { UpdateCategoryDto } from './dto/updateCategory.dto';
 import { GetCategoryQueryDto } from './dto/get-category-query.dto';
 import { buildQueryParams } from 'src/common/functions/buildQueryParams';
+import { buildShopInfoCityFilter } from 'src/common/functions/city-filter.utils';
 
 @Injectable()
 export class CategoryService {
@@ -38,7 +39,7 @@ export class CategoryService {
     query: GetCategoryQueryDto;
   }) {
     const initialDate = new Date();
-    const { name, vendorId, vendorTypeId, status } = query;
+    const { name, vendorId, vendorTypeId, status, city, shopCityId } = query;
     const where: Prisma.CategoryWhereInput = {};
     if (name) {
       where.name = {
@@ -60,6 +61,18 @@ export class CategoryService {
       where.status = status;
     }
 
+    const cityFilter = buildShopInfoCityFilter(city, shopCityId);
+    if (cityFilter) {
+      where.item = {
+        some: {
+          ...(where.item?.some || {}),
+          vendor: {
+            shopInfo: cityFilter as Prisma.ShopInfoWhereInput,
+          },
+        },
+      };
+    }
+
     const totalCount = await this.prisma.category.count({ where });
 
     const categories = await this.prisma.category.findMany({
@@ -76,6 +89,89 @@ export class CategoryService {
       vendorId,
       vendorTypeId,
       status,
+      city,
+      shopCityId,
+    });
+
+    const meta = this.metaDataService.createMetaData({
+      totalCount,
+      offset,
+      limit,
+      path: 'category',
+      queries,
+    });
+
+    return this.response.successResponse({
+      res,
+      data: categories,
+      meta,
+      message: 'Category retrieved successfully',
+      statusCode: 200,
+      initialDate,
+    });
+  }
+
+  async getPopularCategory({
+    res,
+    offset,
+    limit,
+    query,
+  }: {
+    res: Response;
+    offset: number;
+    limit: number;
+    query: GetCategoryQueryDto;
+  }) {
+    const initialDate = new Date();
+    const { name, vendorId, vendorTypeId, status, city, shopCityId } = query;
+
+    const cityFilter = buildShopInfoCityFilter(city, shopCityId);
+
+    const where: Prisma.CategoryWhereInput = {
+      status: status || 'ACTIVE',
+      ...(name ? { name: { contains: name, mode: 'insensitive' } } : {}),
+      ...(vendorTypeId ? { vendorTypeId } : {}),
+      item: {
+        some: {
+          status: 'ACTIVE',
+          productstatus: 'AVAILABLE',
+          ...(vendorId ? { vendorId } : {}),
+          vendor: {
+            User: {
+              status: true,
+            },
+            shopInfo: {
+              isShopOpen: true,
+              ...(cityFilter ? (cityFilter as Prisma.ShopInfoWhereInput) : {}),
+            },
+          },
+        },
+      },
+    };
+
+    const totalCount = await this.prisma.category.count({ where });
+
+    const categories = await this.prisma.category.findMany({
+      where,
+      skip: offset,
+      take: limit,
+      include: {
+        vendorType: true,
+      },
+      orderBy: {
+        item: {
+          _count: 'desc',
+        },
+      },
+    });
+
+    const queries = buildQueryParams({
+      name,
+      vendorId,
+      vendorTypeId,
+      status,
+      city,
+      shopCityId,
     });
 
     const meta = this.metaDataService.createMetaData({
@@ -90,7 +186,7 @@ export class CategoryService {
       res,
       data: categories,
       meta,
-      message: 'Category retrieved successfully',
+      message: 'Popular categories retrieved successfully',
       statusCode: 200,
       initialDate,
     });

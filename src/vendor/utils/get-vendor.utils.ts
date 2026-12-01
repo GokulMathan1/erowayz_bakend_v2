@@ -5,6 +5,10 @@ import {
   UserStatusBooleanMap,
 } from '../dto/get-vendor-query.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
+import {
+  buildShopInfoCityFilter,
+  isUuid,
+} from 'src/common/functions/city-filter.utils';
 
 export async function buildVendorWhereFilter({
   query,
@@ -30,10 +34,23 @@ export async function buildVendorWhereFilter({
     longitude,
     serviceOptionId,
     vendorId,
+    city,
+    shopCityId,
   } = query;
 
   if (latitude && longitude) {
     const filters: Prisma.Sql[] = [];
+
+    if (city || shopCityId) {
+      const targetCity = shopCityId || city;
+      if (isUuid(targetCity!)) {
+        filters.push(Prisma.sql`s."shopCityId" = ${targetCity}`);
+      } else {
+        filters.push(
+          Prisma.sql`(LOWER(sc.name) LIKE LOWER(${`%${targetCity}%`}) OR LOWER(sc."tamilName") LIKE LOWER(${`%${targetCity}%`}))`,
+        );
+      }
+    }
 
     if (vendorTypeId) {
       filters.push(Prisma.sql`vt.id = ${vendorTypeId}`);
@@ -76,6 +93,7 @@ export async function buildVendorWhereFilter({
   JOIN "VendorServiceOption" vso ON vso."vendorId" = s."vendorId"
   LEFT JOIN "VendorType" vt ON vt.id = v."vendorTypeId"
   LEFT JOIN "ServiceVendorKeyword" svk ON svk."vendorId" = v.id
+  LEFT JOIN "ShopCity" sc ON sc.id = s."shopCityId"
   WHERE s."location" IS NOT NULL
     AND ST_DWithin(
       s."location",
@@ -136,6 +154,14 @@ export async function buildVendorWhereFilter({
       some: {
         keywordId: keywordId,
       },
+    };
+  }
+
+  const cityFilter = buildShopInfoCityFilter(city, shopCityId);
+  if (cityFilter) {
+    where.shopInfo = {
+      ...(where.shopInfo as Prisma.ShopInfoWhereInput),
+      ...cityFilter,
     };
   }
 
@@ -234,26 +260,86 @@ export async function getVendorAvgRating({
 }) {
   const vendorIds = vendors.map((v) => v.id);
 
-  const avgRatings = await prisma.review.groupBy({
+  if (vendorIds.length === 0) {
+    return [];
+  }
+
+  // Modern VendorRating (5-parameter breakdown overallRating)
+  const vendorRatings = await prisma.vendorRating.groupBy({
     by: ['vendorId'],
     where: {
       vendorId: {
         in: vendorIds,
       },
+      overallRating: {
+        not: null,
+      },
+    },
+    _avg: {
+      overallRating: true,
+    },
+    _count: {
+      _all: true,
+    },
+  });
+
+  // Legacy Review table aggregate as fallback
+  const legacyRatings = await prisma.review.groupBy({
+    by: ['vendorId'],
+    where: {
+      vendorId: {
+        in: vendorIds,
+      },
+      rating: {
+        not: null,
+      },
     },
     _avg: {
       rating: true,
     },
+    _count: {
+      _all: true,
+    },
   });
 
-  const vendorRatingsMap: Record<string, number | null> = Object.fromEntries(
-    avgRatings.map((r) => [r.vendorId as string, r._avg.rating]),
-  );
+  const ratingMap: Record<
+    string,
+    { overallRating: number | null; totalRatings: number }
+  > = {};
 
-  const vendorsWithRating = vendors.map((vendor) => ({
-    ...vendor,
-    avgRating: vendorRatingsMap[vendor.id] ?? null,
-  }));
+  for (const r of legacyRatings) {
+    if (r.vendorId) {
+      ratingMap[r.vendorId] = {
+        overallRating: r._avg.rating ? Number(r._avg.rating.toFixed(1)) : null,
+        totalRatings: r._count._all,
+      };
+    }
+  }
+
+  // Modern VendorRating takes precedence
+  for (const vr of vendorRatings) {
+    if (vr.vendorId) {
+      ratingMap[vr.vendorId] = {
+        overallRating: vr._avg.overallRating
+          ? Number(vr._avg.overallRating.toFixed(1))
+          : null,
+        totalRatings: vr._count._all,
+      };
+    }
+  }
+
+  const vendorsWithRating = vendors.map((vendor) => {
+    const ratingInfo = ratingMap[vendor.id];
+    const score = ratingInfo?.overallRating ?? null;
+    const totalCount = ratingInfo?.totalRatings ?? 0;
+
+    return {
+      ...vendor,
+      overallRating: score,
+      avgRating: score,
+      totalRatings: totalCount,
+    };
+  });
 
   return vendorsWithRating;
 }

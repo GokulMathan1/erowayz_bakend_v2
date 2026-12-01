@@ -1,14 +1,19 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { OfferType } from '@prisma/client';
+import { Type } from 'class-transformer';
 import {
   IsEnum,
   IsIn,
+  IsInt,
   IsLatitude,
   IsLongitude,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Min,
 } from 'class-validator';
+import { BannerOfferRange } from '../utils/offer-chips.utils';
 
 export enum GetBannerStatus {
   ACTIVE = 'ACTIVE',
@@ -17,6 +22,23 @@ export enum GetBannerStatus {
 }
 
 export class GetBannerQuery {
+  @ApiPropertyOptional({
+    type: String,
+    description: 'Filter by city name or city ID',
+    example: 'Chennai',
+  })
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    description: 'Filter by shop city ID',
+  })
+  @IsOptional()
+  @IsString()
+  shopCityId?: string;
+
   @ApiPropertyOptional({ type: String, description: 'Filter by Banner name' })
   @IsOptional()
   @IsString()
@@ -105,4 +127,45 @@ export class GetBannerQuery {
     message: 'someData must be either true or false',
   })
   inDateRange?: string = 'true';
+
+  @ApiPropertyOptional({
+    enum: BannerOfferRange,
+    description:
+      'Filter by offer chip range (e.g. PCT_1_10, PCT_GT_50, FLAT_0_50, FLAT_GT_300)',
+  })
+  @IsOptional()
+  @IsEnum(BannerOfferRange, {
+    message: `offerRange must be one of: ${Object.values(BannerOfferRange).join(', ')}`,
+  })
+  offerRange?: BannerOfferRange;
+
+  @ApiPropertyOptional({
+    enum: OfferType,
+    description: 'Filter by offer type (PERCENTAGE or FLAT)',
+  })
+  @IsOptional()
+  @IsEnum(OfferType, {
+    message: `offerType must be one of: ${Object.values(OfferType).join(', ')}`,
+  })
+  offerType?: OfferType;
+
+  @ApiPropertyOptional({
+    type: Number,
+    description: 'Minimum offer value filter',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  minOfferValue?: number;
+
+  @ApiPropertyOptional({
+    type: Number,
+    description: 'Maximum offer value filter',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maxOfferValue?: number;
 }

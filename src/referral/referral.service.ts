@@ -62,6 +62,7 @@ export class ReferralService {
       return {
         createVendorSubscriptionQuery,
         referrer: currentSubscription.vendor.User,
+        currentSubscriptionId: currentSubscription.id,
       };
     }
   }

@@ -27,9 +27,16 @@ import {
 import { buildQueryParams } from 'src/common/functions/buildQueryParams';
 import { BannerBookingGateway } from './banner-booking.gateway';
 import { FirebaseNotificationService } from 'src/firebase/firebase.notification.service';
+import {
+  NotificationIdentifier,
+  NotificationNavigationScreen,
+} from 'src/notification/constants/notification.constants';
 import { getNotificationContentForBannerBookingStatus } from './utils/update-banner-booking-status.utils';
+import { CUSTOMER_REPORT_INLINE_SELECT } from 'src/customer-report/utils/get-customer-report.utils';
+import { VENDOR_REPORT_INLINE_SELECT } from 'src/vendor-report/utils/get-vendor-report.utils';
 import { GetAdminBannnerBookingQueryDto } from './dto/banner-booking-admin.dto';
 import { buildAdminBannerBookingWhereFilter } from './utils/get-admin-banner-booking.utils';
+import { TrustBadgeService } from 'src/trust-badge/trust-badge.service';
 
 @Injectable()
 export class BannerBookingService {
@@ -40,6 +47,7 @@ export class BannerBookingService {
     private readonly bannerService: BannerService,
     private readonly bannnerBookingGateway: BannerBookingGateway,
     private readonly firebaseNotificationService: FirebaseNotificationService,
+    private readonly trustBadgeService: TrustBadgeService,
   ) {}
 
   statusFlowMap: Record<OrderStatus, OrderStatus[]> = {
@@ -82,6 +90,7 @@ export class BannerBookingService {
         createdAt: 'desc',
       },
       include: {
+        customerReport: CUSTOMER_REPORT_INLINE_SELECT,
         bannerBooking: {
           include: {
             vendor: {
@@ -157,6 +166,8 @@ export class BannerBookingService {
         createdAt: 'desc',
       },
       include: {
+        vendorReport: VENDOR_REPORT_INLINE_SELECT,
+        bookedUser: true,
         bannerBooking: {
           include: {
             vendor: {
@@ -172,6 +183,28 @@ export class BannerBookingService {
           },
         },
       },
+    });
+
+    const userIds = orders.map((o) => o.userId).filter(Boolean);
+    const trustMap =
+      await this.trustBadgeService.batchGetCustomerTrustStatus(userIds);
+
+    const enrichedOrders = orders.map((order) => {
+      const trust = trustMap.get(order.userId);
+      return {
+        ...order,
+        bookedUser: order.bookedUser
+          ? {
+              ...order.bookedUser,
+              isTrustedCustomer: trust?.isTrustedCustomer ?? false,
+              totalCompletedOrders: trust?.totalCompletedOrders ?? 0,
+              trustBadge: trust ?? {
+                isTrustedCustomer: false,
+                totalCompletedOrders: 0,
+              },
+            }
+          : null,
+      };
     });
 
     const queries = buildQueryParams({
@@ -193,7 +226,7 @@ export class BannerBookingService {
     return this.response.successResponse({
       initialDate,
       res,
-      data: orders,
+      data: enrichedOrders,
       meta,
       message: 'Banner retrieved successfully',
       statusCode: 200,
@@ -227,6 +260,8 @@ export class BannerBookingService {
         createdAt: 'asc',
       },
       include: {
+        customerReport: CUSTOMER_REPORT_INLINE_SELECT,
+        vendorReport: VENDOR_REPORT_INLINE_SELECT,
         bannerBooking: {
           include: {
             vendor: {
@@ -244,6 +279,28 @@ export class BannerBookingService {
         },
         bookedUser: true,
       },
+    });
+
+    const userIds = orders.map((o) => o.userId).filter(Boolean);
+    const trustMap =
+      await this.trustBadgeService.batchGetCustomerTrustStatus(userIds);
+
+    const enrichedOrders = orders.map((order) => {
+      const trust = trustMap.get(order.userId);
+      return {
+        ...order,
+        bookedUser: order.bookedUser
+          ? {
+              ...order.bookedUser,
+              isTrustedCustomer: trust?.isTrustedCustomer ?? false,
+              totalCompletedOrders: trust?.totalCompletedOrders ?? 0,
+              trustBadge: trust ?? {
+                isTrustedCustomer: false,
+                totalCompletedOrders: 0,
+              },
+            }
+          : null,
+      };
     });
 
     const {
@@ -277,7 +334,7 @@ export class BannerBookingService {
     return this.response.successResponse({
       initialDate,
       res,
-      data: orders,
+      data: enrichedOrders,
       meta,
       message: 'Booking retrieved successfully',
       statusCode: 200,
@@ -326,6 +383,9 @@ export class BannerBookingService {
       where,
       include: {
         bannerBooking: true,
+        bookedUser: true,
+        ...(userId && { customerReport: CUSTOMER_REPORT_INLINE_SELECT }),
+        ...(vendorId && { vendorReport: VENDOR_REPORT_INLINE_SELECT }),
       },
     });
 
@@ -335,10 +395,31 @@ export class BannerBookingService {
       );
     }
 
+    const trustStats = existingBooking.userId
+      ? await this.trustBadgeService.getCustomerTrustStats(
+          existingBooking.userId,
+        )
+      : null;
+
+    const enrichedBooking = {
+      ...existingBooking,
+      bookedUser: existingBooking.bookedUser
+        ? {
+            ...existingBooking.bookedUser,
+            isTrustedCustomer: trustStats?.isTrustedCustomer ?? false,
+            totalCompletedOrders: trustStats?.totalCompletedOrders ?? 0,
+            trustBadge: trustStats ?? {
+              isTrustedCustomer: false,
+              totalCompletedOrders: 0,
+            },
+          }
+        : null,
+    };
+
     return this.response.successResponse({
       initialDate,
       res,
-      data: existingBooking,
+      data: enrichedBooking,
       message: 'Booking fetched successfully',
       statusCode: 200,
     });
@@ -391,7 +472,7 @@ export class BannerBookingService {
             bannerName: banner.name,
             offerType: banner.offerType,
             offerValue: banner.offerValue,
-            minApplyValue: banner.minApplyValue,
+            minApplyValue: banner.minApplyValue ?? 0,
             startDateTime: banner.startDateTime,
             endDateTime: banner.endDateTime,
             bgImageRef: banner.bgImageRef,
@@ -425,12 +506,21 @@ export class BannerBookingService {
     const vendorUserId = banner.vendor.userId;
 
     //sending notification
+    const trustStatus =
+      await this.trustBadgeService.getCustomerTrustStats(userId);
+    const isTrusted = trustStatus.isTrustedCustomer;
+    const trustSuffix = isTrusted ? ' 🛡️ [Trusted Customer]' : '';
     await this.firebaseNotificationService.sendNotificationToAllSession({
       receiverId: vendorUserId,
       isReceiverVendor: true,
-      title: '🛒 New Booking Received!',
-      content: `You’ve received a new Booking from ${booking.bookedUser.name}. Tap to view booking #${booking.bookedId}.`,
+      title: `🛒 New Booking Received!${trustSuffix}`,
+      content: `You’ve received a new Booking from ${booking.bookedUser.name}${isTrusted ? ' (🛡️ Trusted Customer)' : ''}. Tap to view booking #${booking.bookedId}.`,
       vendorType: 'BANNER',
+      identifier: NotificationIdentifier.NEW_BANNER_BOOKING,
+      screen: NotificationNavigationScreen.BANNER_BOOKING_DETAILS,
+      bookingId: booking.bookedId,
+      customerName: booking.bookedUser.name,
+      isTrustedCustomer: String(isTrusted),
     });
 
     return this.response.successResponse({
@@ -522,12 +612,18 @@ export class BannerBookingService {
     });
 
     if (notificationContent) {
+      const isCancelled = updatedBooking.bookingStatus === 'CANCELLED';
       await this.firebaseNotificationService.sendNotificationToAllSession({
         title: notificationContent.title,
         content: notificationContent.content,
         receiverId: notificationContent.receiverId,
         isReceiverVendor: notificationContent.isReceiverVendor,
         vendorType: 'BANNER',
+        identifier: NotificationIdentifier.BANNER_BOOKING_STATUS_UPDATE,
+        screen: NotificationNavigationScreen.BANNER_BOOKING_DETAILS,
+        bookingId: existingBooking.bookedId,
+        status: updatedBooking.bookingStatus,
+        isCancelled,
       });
     }
 

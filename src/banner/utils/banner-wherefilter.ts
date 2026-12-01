@@ -1,7 +1,19 @@
 import { BadRequestException } from '@nestjs/common';
-import { Banner, BannerStatus, BannerType, Prisma, Role } from '@prisma/client';
+import {
+  Banner,
+  BannerStatus,
+  BannerType,
+  OfferType,
+  Prisma,
+  Role,
+} from '@prisma/client';
 import { KeywordService } from 'src/keyword/keyword.service';
 import { PrismaService } from 'src/prisma/prisma.service';
+import {
+  buildShopInfoCityFilter,
+  isUuid,
+} from 'src/common/functions/city-filter.utils';
+import { BannerOfferRange, resolveOfferFilter } from './offer-chips.utils';
 
 export async function buildBannerWhereFilter({
   name,
@@ -18,6 +30,12 @@ export async function buildBannerWhereFilter({
   limit = 50,
   offset = 0,
   userRole,
+  city,
+  shopCityId,
+  offerRange,
+  offerType,
+  minOfferValue,
+  maxOfferValue,
 }: {
   name?: string;
   status?: BannerStatus | 'ALL';
@@ -33,6 +51,12 @@ export async function buildBannerWhereFilter({
   limit?: number;
   offset?: number;
   userRole?: Role;
+  city?: string;
+  shopCityId?: string;
+  offerRange?: BannerOfferRange;
+  offerType?: OfferType;
+  minOfferValue?: number;
+  maxOfferValue?: number;
 }): Promise<Prisma.BannerWhereInput> {
   const currentDate = new Date();
   const where: Prisma.BannerWhereInput = {
@@ -69,6 +93,30 @@ export async function buildBannerWhereFilter({
   if (inDateRange) {
     where.startDateTime = { lte: currentDate };
     where.endDateTime = { gte: currentDate };
+  }
+
+  const resolvedOffer = resolveOfferFilter({
+    offerRange,
+    offerType,
+    minOfferValue,
+    maxOfferValue,
+  });
+
+  if (resolvedOffer.offerType) {
+    where.offerType = resolvedOffer.offerType;
+  }
+  if (
+    resolvedOffer.minOfferValue !== undefined ||
+    resolvedOffer.maxOfferValue !== undefined
+  ) {
+    where.offerValue = {
+      ...(resolvedOffer.minOfferValue !== undefined
+        ? { gte: resolvedOffer.minOfferValue }
+        : {}),
+      ...(resolvedOffer.maxOfferValue !== undefined
+        ? { lte: resolvedOffer.maxOfferValue }
+        : {}),
+    };
   }
 
   if (shopName) {
@@ -111,6 +159,17 @@ export async function buildBannerWhereFilter({
   if (latitude && longitude) {
     const filters: Prisma.Sql[] = [];
 
+    if (city || shopCityId) {
+      const targetCity = shopCityId || city;
+      if (isUuid(targetCity!)) {
+        filters.push(Prisma.sql`si."shopCityId" = ${targetCity}`);
+      } else {
+        filters.push(
+          Prisma.sql`(LOWER(sc.name) LIKE LOWER(${`%${targetCity}%`}) OR LOWER(sc."tamilName") LIKE LOWER(${`%${targetCity}%`}))`,
+        );
+      }
+    }
+
     if (vendorId) {
       filters.push(Prisma.sql`b."vendorId" = ${vendorId}`);
     }
@@ -126,6 +185,21 @@ export async function buildBannerWhereFilter({
     if (keywordId) {
       filters.push(Prisma.sql`kb."keywordId" = ${keywordId}`);
     }
+    if (resolvedOffer.offerType) {
+      filters.push(
+        Prisma.sql`b."offerType" = ${resolvedOffer.offerType}::"OfferType"`,
+      );
+    }
+    if (resolvedOffer.minOfferValue !== undefined) {
+      filters.push(
+        Prisma.sql`b."offerValue" >= ${resolvedOffer.minOfferValue}`,
+      );
+    }
+    if (resolvedOffer.maxOfferValue !== undefined) {
+      filters.push(
+        Prisma.sql`b."offerValue" <= ${resolvedOffer.maxOfferValue}`,
+      );
+    }
 
     const rawBanners = await prisma.$queryRaw<
       { bannerId: string }[]
@@ -134,6 +208,7 @@ export async function buildBannerWhereFilter({
       FROM "Banner" b
       JOIN "Vendor" v ON v.id = b."vendorId"
       JOIN "ShopInfo" si ON si."vendorId" = v.id
+      LEFT JOIN "ShopCity" sc ON sc.id = si."shopCityId"
       LEFT JOIN "KeywordBanner" kb ON kb."bannerId" = b.id
       WHERE si."location" IS NOT NULL
         AND ST_DWithin(
@@ -158,6 +233,20 @@ export async function buildBannerWhereFilter({
     }
   }
 
+  const cityFilter = buildShopInfoCityFilter(city, shopCityId);
+  if (cityFilter) {
+    const existingVendor = (where.vendor as Prisma.VendorWhereInput) || {};
+    const existingShopInfo =
+      (existingVendor.shopInfo as Prisma.ShopInfoWhereInput) || {};
+    where.vendor = {
+      ...existingVendor,
+      shopInfo: {
+        ...existingShopInfo,
+        ...cityFilter,
+      },
+    };
+  }
+
   return where;
 }
 
@@ -177,31 +266,73 @@ export async function getBannerVendorsAvgRating({
     }));
   }
 
-  // Get average ratings grouped by vendorId
-  const avgRatings = await prisma.review.groupBy({
+  // Modern VendorRating (5-parameter breakdown overallRating)
+  const vendorRatings = await prisma.vendorRating.groupBy({
     by: ['vendorId'],
     where: {
       vendorId: {
         in: vendorIds,
       },
+      overallRating: {
+        not: null,
+      },
+    },
+    _avg: {
+      overallRating: true,
+    },
+    _count: {
+      _all: true,
+    },
+  });
+
+  // Legacy Review fallback
+  const legacyRatings = await prisma.review.groupBy({
+    by: ['vendorId'],
+    where: {
+      vendorId: {
+        in: vendorIds,
+      },
+      rating: {
+        not: null,
+      },
     },
     _avg: {
       rating: true,
     },
+    _count: {
+      _all: true,
+    },
   });
 
-  // Map ratings by vendorId
-  const vendorRatingsMap: Record<string, number | null> = Object.fromEntries(
-    avgRatings.map((r) => [r.vendorId as string, r._avg.rating || null]),
-  );
+  const vendorRatingsMap: Record<string, number | null> = {};
 
-  // Attach avgRating as vendorAvgRating property to each banner
-  const bannersWithRating = banners.map((banner) => ({
-    ...banner,
-    vendorAvgRating: banner.vendorId
+  for (const r of legacyRatings) {
+    if (r.vendorId) {
+      vendorRatingsMap[r.vendorId] = r._avg.rating
+        ? Number(r._avg.rating.toFixed(1))
+        : null;
+    }
+  }
+
+  for (const vr of vendorRatings) {
+    if (vr.vendorId) {
+      vendorRatingsMap[vr.vendorId] = vr._avg.overallRating
+        ? Number(vr._avg.overallRating.toFixed(1))
+        : null;
+    }
+  }
+
+  // Attach avgRating and overallRating to each banner
+  const bannersWithRating = banners.map((banner) => {
+    const score = banner.vendorId
       ? (vendorRatingsMap[banner.vendorId] ?? null)
-      : null,
-  }));
+      : null;
+    return {
+      ...banner,
+      vendorAvgRating: score,
+      vendorOverallRating: score,
+    };
+  });
 
   return bannersWithRating;
 }

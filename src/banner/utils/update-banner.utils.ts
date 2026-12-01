@@ -14,6 +14,7 @@ import { createBannerItemImages } from './create-banner.utils';
 import { MultipleFileUploadInterface } from 'src/vendor/vendor.service';
 import { KeywordService } from 'src/keyword/keyword.service';
 import { ProductUnitService } from 'src/product-unit/product-unit.service';
+import { VendorSubscriptionService } from 'src/vendor-subscription/vendor-subscription.service';
 
 export const UpdateBannerValidation = async ({
   bannerService,
@@ -22,6 +23,7 @@ export const UpdateBannerValidation = async ({
   bannerId,
   keywordService,
   productUnitService,
+  vendorSubscriptionService,
 }: {
   bannerService: BannerService;
   body: UpdateBannerDto;
@@ -29,6 +31,7 @@ export const UpdateBannerValidation = async ({
   vendorId: string;
   bannerId: string;
   productUnitService: ProductUnitService;
+  vendorSubscriptionService: VendorSubscriptionService;
 }) => {
   const { deletedItemImageIds } = body;
   //check banner is associated with vendor
@@ -71,7 +74,8 @@ export const UpdateBannerValidation = async ({
   //checking time
   if (
     (body.startDateTime && !body.endDateTime) ||
-    (!body.startDateTime && body.endDateTime)
+    (!body.startDateTime && body.endDateTime) ||
+    (body.startDateTime && body.endDateTime)
   ) {
     checkTime({
       bannerStartTime: banner.startDateTime,
@@ -79,6 +83,62 @@ export const UpdateBannerValidation = async ({
       bodyStartTime: body.startDateTime,
       bodyEndTime: body.endDateTime,
     });
+  }
+
+  // Check subscription validity & active banner limits
+  if (
+    body.endDateTime ||
+    (body.status === 'ACTIVE' && banner.status !== 'ACTIVE')
+  ) {
+    const currentVendorSubscription =
+      await vendorSubscriptionService.checkCurrentVendorSubscriptionForPlanFeatures(
+        { vendorId },
+      );
+
+    if (body.endDateTime) {
+      const bannerEnd = new Date(body.endDateTime);
+      const subEnd = new Date(currentVendorSubscription.endDate);
+      if (bannerEnd > subEnd) {
+        throw new BadRequestException(
+          'Banner end date cannot exceed your current subscription validity.',
+        );
+      }
+    }
+
+    const resultingStatus = body.status ?? banner.status;
+    const resultingEnd = body.endDateTime
+      ? new Date(body.endDateTime)
+      : new Date(banner.endDateTime);
+    const isBecomingActive =
+      resultingStatus === 'ACTIVE' &&
+      resultingEnd >= new Date() &&
+      (banner.status !== 'ACTIVE' || new Date(banner.endDateTime) < new Date());
+
+    if (isBecomingActive) {
+      const planFeatures =
+        currentVendorSubscription.planFeatures as Record<string, any>;
+      const bannerLimit = planFeatures['bannerCount'] as number | null;
+      if (!bannerLimit) {
+        throw new BadRequestException(
+          'You are not allowed to access this feature',
+        );
+      }
+
+      const activeBannersCount = await bannerService.prisma.banner.count({
+        where: {
+          vendorId,
+          status: 'ACTIVE',
+          endDateTime: { gte: new Date() },
+          id: { not: bannerId },
+        },
+      });
+
+      if (activeBannersCount >= bannerLimit) {
+        throw new BadRequestException(
+          `Your plan allows up to ${bannerLimit} active banners. Please pause an existing active banner or upgrade your plan.`,
+        );
+      }
+    }
   }
 
   //check banner fields
@@ -134,9 +194,14 @@ export function checkTime({
   const isOfferActive = bannerStartTime <= currentDateTime;
 
   if (isOfferActive) {
-    if (bodyStartTime || bodyEndTime) {
+    if (bodyStartTime) {
       throw new ConflictException(
-        'You cannot change the start or end time because the offer is already active or has ended.',
+        'You cannot change the start time because the offer is already active or has ended.',
+      );
+    }
+    if (bodyEndTime && bodyEndTime <= currentDateTime) {
+      throw new ConflictException(
+        'The end time cannot be set in the past for an active offer.',
       );
     }
   }
@@ -161,12 +226,45 @@ export function checkOfferVal({
   body: UpdateBannerDto;
   banner: Banner;
 }) {
-  if (body.offerType || body.minApplyValue || body.offerValue) {
+  // Street Food combo banners (PRODUCT) don't have minimum purchase thresholds
+  if (banner.bannerType === BannerType.PRODUCT) {
     const offerType = body.offerType || banner.offerType;
-    const offerValue = body.offerValue || banner.offerValue;
-    const minApplyValue = body.minApplyValue || banner.minApplyValue;
+    const offerValue =
+      body.offerValue !== undefined
+        ? Number(body.offerValue)
+        : banner.offerValue;
 
-    if (offerType === OfferType.FLAT && offerValue >= minApplyValue) {
+    if (offerType === OfferType.PERCENTAGE && offerValue >= 100) {
+      throw new BadRequestException(
+        'Offer value should be less than 100 if OfferType is PERCENTAGE.',
+      );
+    }
+    return;
+  }
+
+  // Common Shop banners (REGULAR)
+  if (
+    body.offerType ||
+    body.minApplyValue !== undefined ||
+    body.offerValue !== undefined
+  ) {
+    const offerType = body.offerType || banner.offerType;
+    const offerValue =
+      body.offerValue !== undefined
+        ? Number(body.offerValue)
+        : banner.offerValue;
+    const minApplyValue =
+      body.minApplyValue !== undefined
+        ? Number(body.minApplyValue)
+        : banner.minApplyValue;
+
+    if (
+      offerType === OfferType.FLAT &&
+      minApplyValue !== null &&
+      minApplyValue !== undefined &&
+      minApplyValue > 0 &&
+      offerValue >= minApplyValue
+    ) {
       throw new BadRequestException(
         'Offer value should be less than Minimum Purchase Value if OfferType is FLAT.',
       );
@@ -248,7 +346,7 @@ export const buildUpdateBannerData = ({
     ...(endDateTime && { endDateTime }),
     ...(offerType && { offerType }),
     ...(offerValue && { offerValue }),
-    ...(minApplyValue && { minApplyValue }),
+    ...(minApplyValue !== undefined && { minApplyValue }),
     ...(status && { status }),
     ...(description && { description }),
     ...(descriptionTamil && { descriptionTamil }),

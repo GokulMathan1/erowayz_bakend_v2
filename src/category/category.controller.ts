@@ -40,13 +40,13 @@ import { GetCategoryQueryDto } from './dto/get-category-query.dto';
 export class CategoryController {
   constructor(private readonly categoryService: CategoryService) {}
 
-  @ApiOperation({ summary: 'Get Popular items with filtering options' })
+  @ApiOperation({ summary: 'Get Popular categories with filtering options' })
   @Get('popular')
-  async getPopularProductBanner(
+  async getPopularCategory(
     @Res() res: Response,
     @Query() query: GetCategoryQueryDto,
   ) {
-    return await this.categoryService.getAllCategory({
+    return await this.categoryService.getPopularCategory({
       offset: Number(query.offset || '0'),
       limit: Number(query.limit || '10'),
       res,

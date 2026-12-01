@@ -51,10 +51,31 @@ export const CreateBannerValidation = async ({
   if (!bannerLimit) {
     throw new BadRequestException('You are not allowed to access this feature');
   }
-  if (vendorFeatureUsageForQtyUpdate.usageCount >= bannerLimit) {
-    throw new BadRequestException(
-      'You have reached the limit to create the banner',
-    );
+
+  const isCreatingActive = body.status !== 'INACTIVE';
+  if (isCreatingActive) {
+    const activeBannersCount = await bannerService.prisma.banner.count({
+      where: {
+        vendorId,
+        status: 'ACTIVE',
+        endDateTime: { gte: new Date() },
+      },
+    });
+    if (activeBannersCount >= bannerLimit) {
+      throw new BadRequestException(
+        `Your plan allows up to ${bannerLimit} active banners. Please pause an existing active banner or upgrade your plan.`,
+      );
+    }
+  }
+
+  if (body.endDateTime) {
+    const bannerEnd = new Date(body.endDateTime);
+    const subEnd = new Date(currentVendorSubscription.endDate);
+    if (bannerEnd > subEnd) {
+      throw new BadRequestException(
+        'Banner end date cannot exceed your current subscription validity.',
+      );
+    }
   }
 
   if (body.productUnitId) {
@@ -99,15 +120,17 @@ export const CreateBannerValidation = async ({
   checkFieldsForBanner({ bannerType, body, vendorType: vendor.vendorType });
 
   //check keyword ids
-  const keywordsCount = await keywordService.checkKeyWordCountForRegistration(
-    body.keyWordIds,
-    vendor.vendorTypeId,
-    KeyWordType.BANNER,
-  );
-  if (keywordsCount !== body.keyWordIds.length) {
-    throw new BadRequestException(
-      `Aplogies for the reason,Some of the Keywords is not associated with ${vendor.vendorType.name}`,
+  if (body.keyWordIds && body.keyWordIds.length > 0) {
+    const keywordsCount = await keywordService.checkKeyWordCountForRegistration(
+      body.keyWordIds,
+      vendor.vendorTypeId,
+      KeyWordType.BANNER,
     );
+    if (keywordsCount !== body.keyWordIds.length) {
+      throw new BadRequestException(
+        `Aplogies for the reason,Some of the Keywords is not associated with ${vendor.vendorType.name}`,
+      );
+    }
   }
 
   return { bannerType, updateVendorUsageQuery };
@@ -177,7 +200,7 @@ export const buildCreateBannerData = ({
     endDateTime,
     offerType,
     offerValue,
-    minApplyValue,
+    minApplyValue: minApplyValue !== undefined ? minApplyValue : null,
     status: status ?? 'ACTIVE',
     nameTamil,
     titleTamil,
@@ -207,13 +230,16 @@ export const buildCreateBannerData = ({
     bannerItemImages: bannerProductImage
       ? createBannerItemImages(bannerProductImage)
       : {},
-    keyWordBanner: {
-      createMany: {
-        data: keyWordIds.map((keywordId) => ({
-          keywordId,
-        })),
-      },
-    },
+    ...(keyWordIds &&
+      keyWordIds.length > 0 && {
+        keyWordBanner: {
+          createMany: {
+            data: keyWordIds.map((keywordId) => ({
+              keywordId,
+            })),
+          },
+        },
+      }),
   };
 
   return createData;

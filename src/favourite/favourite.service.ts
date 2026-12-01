@@ -13,6 +13,7 @@ import { GetFavouriteVendorQueryDto } from './dto/get-favourite-vendor-query.dto
 import { Prisma } from '@prisma/client';
 import { buildQueryParams } from 'src/common/functions/buildQueryParams';
 import { GetFavouriteCustomerQueryDto } from './dto/get-favourite-customer-query.dto';
+import { TrustBadgeService } from 'src/trust-badge/trust-badge.service';
 
 @Injectable()
 export class FavouriteService {
@@ -23,6 +24,7 @@ export class FavouriteService {
     private readonly orderService: OrderService,
     private readonly vendorService: VendorService,
     private readonly userService: UserService,
+    private readonly trustBadgeService: TrustBadgeService,
   ) {}
 
   /*----- customer side -----*/
@@ -224,6 +226,28 @@ export class FavouriteService {
       },
     });
 
+    const userIds = favourite.map((f) => f.userId).filter(Boolean);
+    const trustMap =
+      await this.trustBadgeService.batchGetCustomerTrustStatus(userIds);
+
+    const enrichedFavourites = favourite.map((fav) => {
+      const trust = trustMap.get(fav.userId);
+      return {
+        ...fav,
+        user: fav.user
+          ? {
+              ...fav.user,
+              isTrustedCustomer: trust?.isTrustedCustomer ?? false,
+              totalCompletedOrders: trust?.totalCompletedOrders ?? 0,
+              trustBadge: trust ?? {
+                isTrustedCustomer: false,
+                totalCompletedOrders: 0,
+              },
+            }
+          : null,
+      };
+    });
+
     const queries = buildQueryParams({
       name: query.name,
     });
@@ -239,7 +263,7 @@ export class FavouriteService {
     return this.responseService.successResponse({
       initialDate,
       res,
-      data: favourite,
+      data: enrichedFavourites,
       meta,
       message: 'favourite retrieved successfully',
       statusCode: 200,
@@ -272,10 +296,29 @@ export class FavouriteService {
       },
     });
 
+    const trustStats = favourite.userId
+      ? await this.trustBadgeService.getCustomerTrustStats(favourite.userId)
+      : null;
+
+    const enrichedFavourite = {
+      ...favourite,
+      user: favourite.user
+        ? {
+            ...favourite.user,
+            isTrustedCustomer: trustStats?.isTrustedCustomer ?? false,
+            totalCompletedOrders: trustStats?.totalCompletedOrders ?? 0,
+            trustBadge: trustStats ?? {
+              isTrustedCustomer: false,
+              totalCompletedOrders: 0,
+            },
+          }
+        : null,
+    };
+
     return this.responseService.successResponse({
       initialDate,
       res,
-      data: favourite,
+      data: enrichedFavourite,
       message: 'Favourite Added Successfully',
       statusCode: 200,
     });

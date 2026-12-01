@@ -15,6 +15,8 @@ model VendorSubscription {
   startDate          DateTime
   endDate            DateTime
   isActive           Boolean   @default(true)
+  isRenewed          Boolean   @default(false)
+  renewalAlertSent   Boolean   @default(false)
 
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
@@ -27,6 +29,8 @@ model VendorSubscription {
   plan               SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
 
   vendorFeatureUsage  VendorFeatureUsage[]
+
+  @@index([vendorId, isActive, isRenewed, endDate])
 }
 
 model VendorFeatureUsage {

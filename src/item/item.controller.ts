@@ -70,7 +70,7 @@ export class ItemController {
   @ApiOperation({ summary: 'Get Popular items with filtering options' })
   @UseGuards(FetchUserGuard)
   @Get('popular')
-  async getPopularProductBanner(
+  async getPopularItem(
     @Req() req: Request,
     @Res() res: Response,
     @Query() query: GetPopularItemQueryDto,
@@ -81,6 +81,8 @@ export class ItemController {
       limit: Number(query.limit || '10'),
       res,
       userId: user?.id,
+      city: query.city,
+      shopCityId: query.shopCityId,
     });
   }
 

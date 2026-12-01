@@ -10,6 +10,23 @@ export class GetHomePageQueryDto {
   name: string;
 
   @ApiPropertyOptional({
+    type: String,
+    description: 'Filter by city name or city ID',
+    example: 'Chennai',
+  })
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    description: 'Filter by shop city ID',
+  })
+  @IsOptional()
+  @IsString()
+  shopCityId?: string;
+
+  @ApiPropertyOptional({
     type: Number,
     description: 'Pagination offset, defaults to 0',
     example: 0,
