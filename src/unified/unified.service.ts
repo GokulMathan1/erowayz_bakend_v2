@@ -4,8 +4,20 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { ResponseService } from 'src/response/response.service';
 import { MetadataService } from 'src/metadata/metadata.service';
 import { VendorRatingService } from 'src/vendor-rating/vendor-rating.service';
-import { VendorCategoryType } from '@prisma/client';
+import { BannerStatus, BannerType, Role, Status, UserType, VendorCategoryType } from '@prisma/client';
 import { GetUnifiedStorefrontQueryDto } from './dto/get-unified-storefront-query.dto';
+import { GetUnifiedCustomerHomeDto } from './dto/get-unified-customer-home.dto';
+import { GetUnifiedCustomerBootstrapDto } from './dto/get-unified-customer-bootstrap.dto';
+import { captureServiceResponse } from './utils/capture-service-response.utils';
+import { NotificationService } from 'src/notification/notification.service';
+import { UserService } from 'src/user/user.service';
+import { WalletService } from 'src/wallet/wallet.service';
+import { VendorService } from 'src/vendor/vendor.service';
+import { BannerService } from 'src/banner/banner.service';
+import { ItemService } from 'src/item/item.service';
+import { CategoryService } from 'src/category/category.service';
+import { CityService } from 'src/city/city.service';
+import { PosterService } from 'src/poster/poster.service';
 import {
   fetchCustomerExistingRating,
   fetchShopTimings,
@@ -38,6 +50,15 @@ export class UnifiedService {
     private readonly responseService: ResponseService,
     private readonly metadataService: MetadataService,
     private readonly businessLoadService: BusinessLoadService,
+    private readonly notificationService: NotificationService,
+    private readonly userService: UserService,
+    private readonly walletService: WalletService,
+    private readonly vendorService: VendorService,
+    private readonly bannerService: BannerService,
+    private readonly itemService: ItemService,
+    private readonly categoryService: CategoryService,
+    private readonly cityService: CityService,
+    private readonly posterService: PosterService,
   ) {}
 
   /**
@@ -285,6 +306,216 @@ export class UnifiedService {
       message: 'Unified storefront retrieved successfully',
       data: dataPayload,
       meta,
+    });
+  }
+
+  /**
+   * Unified 1: Customer Account Bundle (Always Authorized)
+   * Combines unread notification count, user profile, and wallet in parallel.
+   */
+  async getCustomerAccount({
+  userId,
+    res,
+  }: {
+    userId: string;
+    res: Response;
+  }) {
+    const initialDate = new Date();
+
+    const [unreadRes, userRes, walletRes] = await Promise.all([
+      captureServiceResponse<{ unreadCount: number }>((mockRes) =>
+        this.notificationService.getUnreadCount({ userId, res: mockRes }),
+      ),
+      captureServiceResponse((mockRes) =>
+        this.userService.getUserById({ userId, res: mockRes }),
+      ),
+      captureServiceResponse((mockRes) =>
+        this.walletService.getWalletForUser({ userId, res: mockRes }),
+      ),
+    ]);
+
+    return this.responseService.successResponse({
+      res,
+      initialDate,
+      statusCode: 200,
+      message: 'Customer account data retrieved successfully',
+      data: {
+        unreadCount: unreadRes.data?.unreadCount ?? 0,
+        user: userRes.data,
+        wallet: walletRes.data,
+      },
+    });
+  }
+
+  /**
+   * Unified 2: Customer Home Feed (Optional Auth)
+   * Combines popular vendors, active product banners, popular items,
+   * popular categories, and popular product banners in parallel.
+   */
+  async getCustomerHome({
+    query,
+    userId,
+    userRole,
+    res,
+  }: {
+    query: GetUnifiedCustomerHomeDto;
+    userId?: string;
+    userRole?: Role;
+    res: Response;
+  }) {
+    const initialDate = new Date();
+    const offset = Number(query.offset ?? 0);
+    const vendorLimit = Number(query.vendorLimit ?? 100);
+    const bannerLimit = Number(query.bannerLimit ?? 10);
+    const itemLimit = Number(query.itemLimit ?? 100);
+    const categoryLimit = Number(query.categoryLimit ?? 10);
+    const popularBannerLimit = Number(query.popularBannerLimit ?? 10);
+    const { city, shopCityId } = query;
+
+    const [
+      popularVendorsRes,
+      productBannersRes,
+      popularItemsRes,
+      popularCategoriesRes,
+      popularProductBannersRes,
+    ] = await Promise.all([
+      captureServiceResponse((mockRes) =>
+        this.vendorService.getPopularVendor({
+          offset,
+          limit: vendorLimit,
+          res: mockRes,
+          userId,
+          city,
+          shopCityId,
+        }),
+      ),
+      captureServiceResponse((mockRes) =>
+        this.bannerService.getProductBanner({
+          inDateRange: true,
+          status: BannerStatus.ACTIVE,
+          offset,
+          limit: bannerLimit,
+          res: mockRes,
+          userRole,
+          userId,
+          city,
+          shopCityId,
+        }),
+      ),
+      captureServiceResponse((mockRes) =>
+        this.itemService.getPopularItem({
+          offset,
+          limit: itemLimit,
+          res: mockRes,
+          userId,
+          city,
+          shopCityId,
+        }),
+      ),
+      captureServiceResponse((mockRes) =>
+        this.categoryService.getPopularCategory({
+          offset,
+          limit: categoryLimit,
+          res: mockRes,
+          query: {
+            offset: String(offset),
+            limit: String(categoryLimit),
+            status: Status.ACTIVE,
+            city,
+            shopCityId,
+          },
+        }),
+      ),
+      captureServiceResponse((mockRes) =>
+        this.bannerService.getPopularityBanner({
+          offset,
+          limit: popularBannerLimit,
+          res: mockRes,
+          bannerType: BannerType.REGULAR,
+          userId,
+          userRole,
+          city,
+          shopCityId,
+        }),
+      ),
+    ]);
+
+    return this.responseService.successResponse({
+      res,
+      initialDate,
+      statusCode: 200,
+      message: 'Customer home feed retrieved successfully',
+      data: {
+        popularVendors: popularVendorsRes.data,
+        productBanners: productBannersRes.data,
+        popularItems: popularItemsRes.data,
+        popularCategories: popularCategoriesRes.data,
+        popularProductBanners: popularProductBannersRes.data,
+      },
+      meta: {
+        popularVendors: popularVendorsRes.meta,
+        productBanners: productBannersRes.meta,
+        popularItems: popularItemsRes.meta,
+        popularCategories: popularCategoriesRes.meta,
+        popularProductBanners: popularProductBannersRes.meta,
+      },
+    });
+  }
+
+  /**
+   * Unified 3: Customer Bootstrap / Public Config (No Auth)
+   * Combines active cities and active customer posters in parallel.
+   */
+  async getCustomerBootstrap({
+    query,
+    res,
+  }: {
+    query: GetUnifiedCustomerBootstrapDto;
+    res: Response;
+  }) {
+    const initialDate = new Date();
+    const offset = Number(query.offset ?? 0);
+    const limit = Number(query.limit ?? 100);
+    const status = query.status ?? Status.ACTIVE;
+
+    const [citiesRes, postersRes] = await Promise.all([
+      captureServiceResponse((mockRes) =>
+        this.cityService.getCity({
+          res: mockRes,
+          query: {
+            status,
+            offset: String(offset),
+            limit: String(limit),
+          },
+          offset,
+          limit,
+        }),
+      ),
+      captureServiceResponse((mockRes) =>
+        this.posterService.getPoster({
+          res: mockRes,
+          query: {
+            userType: UserType.CUSTOMER,
+          },
+          offset: 0,
+          limit: 50,
+        }),
+      ),
+    ]);
+
+    return this.responseService.successResponse({
+      res,
+      initialDate,
+      statusCode: 200,
+      message: 'Customer bootstrap data retrieved successfully',
+      data: {
+        cities: citiesRes.data,
+        posters: postersRes.data,
+      },
+      meta: {
+        cities: citiesRes.meta,
+        posters: postersRes.meta,
+      },
     });
   }
 }

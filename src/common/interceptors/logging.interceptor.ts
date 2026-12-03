@@ -65,6 +65,53 @@ function formatDuration(duration: number): string {
   return `${colors.dim}+${duration}ms${colors.reset}`;
 }
 
+const SENSITIVE_KEYS = new Set([
+  'password',
+  'otp',
+  'token',
+  'refreshToken',
+  'accessToken',
+  'pin',
+  'secret',
+]);
+
+function redact(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(redact);
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [
+        k,
+        SENSITIVE_KEYS.has(k) ? '[REDACTED]' : redact(v),
+      ]),
+    );
+  }
+  return value;
+}
+
+function formatPayload(data: unknown, maxLen = 1500): string {
+  if (data === undefined || data === null) return '';
+  if (typeof data === 'object' && !Array.isArray(data) && Object.keys(data).length === 0) {
+    return '';
+  }
+  try {
+    const str = JSON.stringify(redact(data));
+    if (!str) return '';
+    return str.length > maxLen ? `${str.slice(0, maxLen)}... [truncated]` : str;
+  } catch {
+    return '[unserializable]';
+  }
+}
+
+function shouldLogPayloads(): boolean {
+  if (process.env.ENABLE_PAYLOAD_LOGS === 'false') return false;
+  return (
+    process.env.ENABLE_PAYLOAD_LOGS === 'true' ||
+    process.env.NODE_ENV !== 'production'
+  );
+}
+
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger('HTTP');
@@ -74,18 +121,35 @@ export class LoggingInterceptor implements NestInterceptor {
     const req = ctx.getRequest<Request>();
     const res = ctx.getResponse<Response>();
 
-    const { method, originalUrl } = req;
+    const { method, originalUrl, body, query, params } = req;
     const startTime = Date.now();
+    const logPayloads = shouldLogPayloads();
+
+    const reqParts = [
+      formatPayload(params) ? `params=${formatPayload(params)}` : '',
+      formatPayload(query) ? `query=${formatPayload(query)}` : '',
+      formatPayload(body) ? `body=${formatPayload(body)}` : '',
+    ].filter(Boolean);
 
     return next.handle().pipe(
       tap({
-        next: () => {
+        next: (responseBody) => {
           const duration = Date.now() - startTime;
           const statusCode = res.statusCode;
 
           this.logger.log(
             `${formatMethod(method)} ${originalUrl} ${formatStatus(statusCode)} ${formatDuration(duration)}`,
           );
+
+          if (logPayloads) {
+            if (reqParts.length > 0) {
+              this.logger.debug(`  Req: ${reqParts.join(' | ')}`);
+            }
+            const resPreview = formatPayload(responseBody);
+            if (resPreview) {
+              this.logger.debug(`  Res: ${resPreview}`);
+            }
+          }
         },
         error: (err) => {
           const duration = Date.now() - startTime;
@@ -95,6 +159,17 @@ export class LoggingInterceptor implements NestInterceptor {
           this.logger.warn(
             `${formatMethod(method)} ${originalUrl} ${formatStatus(statusCode)} ${formatDuration(duration)}`,
           );
+
+          if (logPayloads) {
+            if (reqParts.length > 0) {
+              this.logger.debug(`  Req: ${reqParts.join(' | ')}`);
+            }
+            const errBody = err?.response ?? err?.message;
+            const errPreview = formatPayload(errBody);
+            if (errPreview) {
+              this.logger.warn(`  Err: ${errPreview}`);
+            }
+          }
         },
       }),
     );

@@ -5,7 +5,11 @@ function applyCommonBookingFilters(
   where: Prisma.BookingWhereInput,
   query: GetServiceBookingQueryDto,
 ) {
-  const { startDate, endDate, orderStatus, bookedId } = query;
+  const { id, startDate, endDate, orderStatus, bookedId } = query;
+
+  if (id) {
+    where.id = id;
+  }
 
   if (startDate && endDate) {
     where.createdAt = {

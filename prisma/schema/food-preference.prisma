@@ -6,9 +6,11 @@ model FoodPreference {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  subCategories        FoodPreferenceSubCategory[]
-  orderFoodPreferences OrderFoodPreference[]
-  vendorPreferences    VendorFoodPreference[]
+  subCategories                  FoodPreferenceSubCategory[]
+  itemPreferences                ItemFoodPreference[]
+  cartItemFoodPreferences        CartItemFoodPreference[]
+  cartBannerItemFoodPreferences  CartBannerItemFoodPreference[]
+  orderItemFoodPreferences       OrderItemFoodPreference[]
 
   @@index([isActive])
 }
@@ -27,30 +29,61 @@ model FoodPreferenceSubCategory {
   @@index([subCategoryId])
 }
 
-model OrderFoodPreference {
+model ItemFoodPreference {
   id               String   @id @default(uuid())
-  orderId          String
+  itemId           String
   foodPreferenceId String
   createdAt        DateTime @default(now())
 
-  order          Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item           Item           @relation(fields: [itemId], references: [id], onDelete: Cascade)
   foodPreference FoodPreference @relation(fields: [foodPreferenceId], references: [id], onDelete: Cascade)
 
-  @@unique([orderId, foodPreferenceId])
-  @@index([orderId])
+  @@unique([itemId, foodPreferenceId])
+  @@index([itemId])
   @@index([foodPreferenceId])
 }
 
-model VendorFoodPreference {
+model CartItemFoodPreference {
   id               String   @id @default(uuid())
-  vendorId         String
+  cartItemId       String
   foodPreferenceId String
   createdAt        DateTime @default(now())
 
-  vendor         Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  cartItem       CartItem       @relation(fields: [cartItemId], references: [id], onDelete: Cascade)
   foodPreference FoodPreference @relation(fields: [foodPreferenceId], references: [id], onDelete: Cascade)
 
-  @@unique([vendorId, foodPreferenceId])
-  @@index([vendorId])
+  @@unique([cartItemId, foodPreferenceId])
+  @@index([cartItemId])
+  @@index([foodPreferenceId])
+}
+
+model CartBannerItemFoodPreference {
+  id               String   @id @default(uuid())
+  cartBannerId     String
+  itemId           String
+  foodPreferenceId String
+  createdAt        DateTime @default(now())
+
+  cartBanner     CartBanner     @relation(fields: [cartBannerId], references: [id], onDelete: Cascade)
+  item           Item           @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  foodPreference FoodPreference @relation(fields: [foodPreferenceId], references: [id], onDelete: Cascade)
+
+  @@unique([cartBannerId, itemId, foodPreferenceId])
+  @@index([cartBannerId])
+  @@index([itemId])
+  @@index([foodPreferenceId])
+}
+
+model OrderItemFoodPreference {
+  id               String   @id @default(uuid())
+  orderItemId      String
+  foodPreferenceId String
+  createdAt        DateTime @default(now())
+
+  orderItem      OrderItem      @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  foodPreference FoodPreference @relation(fields: [foodPreferenceId], references: [id], onDelete: Cascade)
+
+  @@unique([orderItemId, foodPreferenceId])
+  @@index([orderItemId])
   @@index([foodPreferenceId])
 }

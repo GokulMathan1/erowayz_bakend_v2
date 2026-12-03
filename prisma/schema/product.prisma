@@ -66,13 +66,15 @@ model Item {
   vendor      Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   productUnit ProductUnit? @relation(fields: [productUnitId], references: [id], onDelete: Cascade)
 
-  cartItem           CartItem[]
-  itemImage          ItemImage[]
-  orderItems         OrderItem[]
-  bannerItems        BannerItem[]
-  orderBannerItems   OrderBannerItem[]
-  vendorFeatureUsage VendorFeatureUsage[]
-  expiryDate         DateTime?
+  cartItem            CartItem[]
+  itemImage           ItemImage[]
+  orderItems          OrderItem[]
+  bannerItems         BannerItem[]
+  orderBannerItems    OrderBannerItem[]
+  vendorFeatureUsage  VendorFeatureUsage[]
+  itemFoodPreferences           ItemFoodPreference[]
+  cartBannerItemFoodPreferences CartBannerItemFoodPreference[]
+  expiryDate          DateTime?
 
   @@unique([name, vendorId])
   @@index([vendorId])

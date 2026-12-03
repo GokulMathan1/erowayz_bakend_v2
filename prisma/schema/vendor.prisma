@@ -36,7 +36,6 @@ model Vendor {
   bankDetail                 BankDetail?
   vendorRating               VendorRating[]
   vendorReports              VendorReport[]
-  vendorFoodPreferences      VendorFoodPreference[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

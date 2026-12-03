@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { BannerStatus, Prisma, Status } from '@prisma/client';
 import { GetHomePageQueryDto } from '../dto/get-home-page-query.dto';
 import { buildShopInfoCityFilter } from 'src/common/functions/city-filter.utils';
 
@@ -12,7 +12,19 @@ export enum MatchedBy {
 }
 
 export function getHomePageUtils({ query }: { query: GetHomePageQueryDto }) {
-  const where: Prisma.VendorWhereInput = {};
+  const now = new Date();
+  const where: Prisma.VendorWhereInput = {
+    User: {
+      status: true,
+    },
+    vendorSubscription: {
+      some: {
+        isActive: true,
+        startDate: { lte: now },
+        endDate: { gt: now },
+      },
+    },
+  };
   const { name, city, shopCityId } = query;
 
   const cityFilter = buildShopInfoCityFilter(city, shopCityId);
@@ -29,6 +41,7 @@ export function getHomePageUtils({ query }: { query: GetHomePageQueryDto }) {
     orConditions.push({
       item: {
         some: {
+          status: Status.ACTIVE,
           name: {
             contains: name,
             mode: 'insensitive',
@@ -49,6 +62,9 @@ export function getHomePageUtils({ query }: { query: GetHomePageQueryDto }) {
     orConditions.push({
       banner: {
         some: {
+          status: BannerStatus.ACTIVE,
+          startDateTime: { lte: now },
+          endDateTime: { gte: now },
           name: {
             contains: name,
             mode: 'insensitive',
@@ -60,6 +76,9 @@ export function getHomePageUtils({ query }: { query: GetHomePageQueryDto }) {
     orConditions.push({
       banner: {
         some: {
+          status: BannerStatus.ACTIVE,
+          startDateTime: { lte: now },
+          endDateTime: { gte: now },
           keyWordBanner: {
             some: {
               keyWord: {
@@ -77,6 +96,7 @@ export function getHomePageUtils({ query }: { query: GetHomePageQueryDto }) {
     orConditions.push({
       service: {
         some: {
+          status: Status.ACTIVE,
           name: {
             contains: name,
             mode: 'insensitive',
@@ -110,6 +130,7 @@ export function getIncludeHomePageUtils({
   query: GetHomePageQueryDto;
 }): Prisma.VendorInclude {
   const { name } = query;
+  const now = new Date();
 
   const include: Prisma.VendorInclude = {
     vendorType: true,
@@ -139,6 +160,7 @@ export function getIncludeHomePageUtils({
 
     include.item = {
       where: {
+        status: Status.ACTIVE,
         name: {
           contains: name,
           mode: 'insensitive',
@@ -151,6 +173,9 @@ export function getIncludeHomePageUtils({
 
     include.banner = {
       where: {
+        status: BannerStatus.ACTIVE,
+        startDateTime: { lte: now },
+        endDateTime: { gte: now },
         OR: [
           {
             name: {
@@ -192,6 +217,7 @@ export function getIncludeHomePageUtils({
 
     include.service = {
       where: {
+        status: Status.ACTIVE,
         name: {
           contains: name,
           mode: 'insensitive',

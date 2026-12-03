@@ -27,7 +27,12 @@
     "seed:units": "ts-node prisma/seed-product-units.ts",
     "seed:licenses": "ts-node prisma/seed-license-categories.ts",
     "seed:shops": "ts-node prisma/seed-shop-categories.ts",
-    "seed:expired-license": "ts-node prisma/seed-expired-license.ts"
+    "seed:expired-license": "ts-node prisma/seed-expired-license.ts",
+    "seed:multi-city": "ts-node prisma/seed-multi-city-test.ts",
+    "seed:multi-city-extra": "ts-node prisma/seed-multi-city-extra-20plus.ts",
+    "seed:food-preferences": "ts-node prisma/seed-food-preferences.ts",
+    "seed:service-keywords": "ts-node prisma/seed-service-keywords.ts",
+    "seed:common-shop-keywords": "ts-node prisma/seed-common-shop-keywords.ts"
   },
   "dependencies": {
     "@bull-board/api": "^6.9.2",

@@ -5,5 +5,6 @@ import { PosterController } from './poster.controller';
 @Module({
   controllers: [PosterController],
   providers: [PosterService],
+  exports: [PosterService],
 })
 export class PosterModule {}

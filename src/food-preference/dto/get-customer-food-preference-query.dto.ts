@@ -9,6 +9,16 @@ import {
 export class GetCustomerFoodPreferenceQueryDto {
   @ApiPropertyOptional({
     description:
+      'Optional Item ID to fetch food preferences enabled specifically for that item',
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty({ message: 'itemId cannot be empty if provided' })
+  itemId?: string;
+
+  @ApiPropertyOptional({
+    description:
       'Cart ID belonging to the authenticated customer. If omitted, resolves the customer active cart.',
     type: String,
   })

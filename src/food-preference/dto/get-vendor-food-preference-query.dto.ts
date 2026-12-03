@@ -8,6 +8,14 @@ import {
 
 export class GetVendorFoodPreferenceQueryDto {
   @ApiPropertyOptional({
+    description: 'Item ID to check per-item enabled food preferences',
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  itemId?: string;
+
+  @ApiPropertyOptional({
     description: 'Filter by SubCategory ID',
     type: String,
   })

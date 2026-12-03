@@ -14,15 +14,17 @@ model Cart {
 }
 
 model CartItem {
-  id       String @id @default(uuid())
-  cartId   String
-  itemId   String
-  quantity Float
+  id          String  @id @default(uuid())
+  cartId      String
+  itemId      String
+  quantity    Float
+  instruction String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   cartItemVendorServiceOption CartItemVendorServiceOption[]
+  cartItemFoodPreferences     CartItemFoodPreference[]
   cart                        Cart                          @relation(fields: [cartId], references: [id], onDelete: Cascade)
   item                        Item                          @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
@@ -55,6 +57,7 @@ model CartBanner {
   cart                          Cart                            @relation(fields: [cartId], references: [id], onDelete: Cascade)
   banner                        Banner                          @relation(fields: [bannerId], references: [id], onDelete: Cascade)
   cartBannerVendorServiceOption CartBannerVendorServiceOption[]
+  cartBannerItemFoodPreferences CartBannerItemFoodPreference[]
 
   @@unique([cartId, bannerId])
   @@index([cartId])

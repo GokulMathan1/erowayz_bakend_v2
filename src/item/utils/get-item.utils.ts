@@ -1,5 +1,42 @@
+import { BadRequestException } from '@nestjs/common';
 import { Item, Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
+
+export async function validateSubCategoryFoodPreferences({
+  prisma,
+  subCategoryId,
+  foodPreferenceIds,
+}: {
+  prisma: PrismaService;
+  subCategoryId: string;
+  foodPreferenceIds?: string[];
+}): Promise<string[]> {
+  if (!foodPreferenceIds || foodPreferenceIds.length === 0) {
+    return [];
+  }
+
+  const uniqueIds = [...new Set(foodPreferenceIds)];
+  const validPrefs = await prisma.foodPreference.findMany({
+    where: {
+      id: { in: uniqueIds },
+      isActive: true,
+      subCategories: {
+        some: { subCategoryId },
+      },
+    },
+    select: { id: true },
+  });
+
+  const validSet = new Set(validPrefs.map((p) => p.id));
+  const invalidIds = uniqueIds.filter((id) => !validSet.has(id));
+  if (invalidIds.length > 0) {
+    throw new BadRequestException(
+      `Invalid or inactive food preferences for this subcategory: ${invalidIds.join(', ')}`,
+    );
+  }
+
+  return uniqueIds;
+}
 
 export const includeItem = (userId?: string) => {
   const include: Prisma.ItemInclude = {
@@ -42,6 +79,24 @@ export const includeItem = (userId?: string) => {
       },
     },
     productUnit: true,
+    itemFoodPreferences: {
+      where: {
+        foodPreference: {
+          isActive: true,
+        },
+      },
+      select: {
+        id: true,
+        foodPreferenceId: true,
+        foodPreference: {
+          select: {
+            id: true,
+            name: true,
+            nameTamil: true,
+          },
+        },
+      },
+    },
   };
 
   if (userId) {
@@ -53,6 +108,18 @@ export const includeItem = (userId?: string) => {
       },
       select: {
         id: true,
+        instruction: true,
+        cartItemFoodPreferences: {
+          select: {
+            foodPreference: {
+              select: {
+                id: true,
+                name: true,
+                nameTamil: true,
+              },
+            },
+          },
+        },
         cartItemVendorServiceOption: {
           include: {
             vendorServiceOption: {

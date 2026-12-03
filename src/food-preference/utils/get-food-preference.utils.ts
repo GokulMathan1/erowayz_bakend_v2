@@ -36,32 +36,35 @@ export function buildAdminFoodPreferenceWhereFilter({
 }
 
 /**
- * Builds the Prisma where clause for Vendor food preference listings.
- * Always restricts to Admin-active preferences and supports search, subCategory, and vendor isEnabled filters.
+ * Builds the Prisma where clause for Vendor per-item food preference listings.
+ * Always restricts to Admin-active preferences and supports search, subCategory, and item isEnabled filters.
  */
 export function buildVendorFoodPreferenceWhereFilter({
-  vendorId,
+  itemId,
+  subCategoryId: resolvedSubCategoryId,
   query,
 }: {
-  vendorId: string;
+  itemId?: string;
+  subCategoryId?: string;
   query: GetVendorFoodPreferenceQueryDto;
 }): Prisma.FoodPreferenceWhereInput {
   const { subCategoryId, isEnabled, search } = query;
+  const targetSubCategoryId = subCategoryId ?? resolvedSubCategoryId;
   const where: Prisma.FoodPreferenceWhereInput = {
     isActive: true,
   };
 
-  if (subCategoryId) {
+  if (targetSubCategoryId) {
     where.subCategories = {
-      some: { subCategoryId },
+      some: { subCategoryId: targetSubCategoryId },
     };
   }
 
-  if (isEnabled !== undefined) {
+  if (isEnabled !== undefined && itemId) {
     const wantEnabled = isEnabled === 'true' || isEnabled === '1';
-    where.vendorPreferences = wantEnabled
-      ? { some: { vendorId } }
-      : { none: { vendorId } };
+    where.itemPreferences = wantEnabled
+      ? { some: { itemId } }
+      : { none: { itemId } };
   }
 
   if (search && search.trim().length > 0) {
@@ -90,6 +93,8 @@ export async function fetchCustomerCartWithSubCategories({
   const cartInclude = {
     cartItem: {
       select: {
+        id: true,
+        itemId: true,
         item: {
           select: { subCategoryId: true },
         },
@@ -101,6 +106,7 @@ export async function fetchCustomerCartWithSubCategories({
           select: {
             bannerItems: {
               select: {
+                itemId: true,
                 item: {
                   select: { subCategoryId: true },
                 },
@@ -132,6 +138,7 @@ export async function fetchCustomerCartWithSubCategories({
       cart: null,
       vendorId: null as string | null,
       uniqueSubCategoryIds: [] as string[],
+      uniqueItemIds: [] as string[],
     };
   }
 
@@ -148,31 +155,45 @@ export async function fetchCustomerCartWithSubCategories({
     ),
   ];
 
-  return { cart, vendorId: cart.vendorId, uniqueSubCategoryIds };
+  const uniqueItemIds = [
+    ...new Set([
+      ...cart.cartItem.map((ci) => ci.itemId),
+      ...(cart.cartBanner || []).flatMap((cb) =>
+        (cb.banner?.bannerItems || []).map((bi) => bi.itemId),
+      ),
+    ]),
+  ];
+
+  return {
+    cart,
+    vendorId: cart.vendorId,
+    uniqueSubCategoryIds,
+    uniqueItemIds,
+  };
 }
 
 /**
- * Fetches paginated active food preferences matching a list of unique SubCategory IDs
- * that are explicitly enabled by the cart's vendor.
+ * Fetches paginated active food preferences matching item IDs & SubCategory IDs
+ * that are explicitly enabled per item by the vendor.
  */
 export async function fetchPaginatedFoodPreferencesForSubCategories({
   prisma,
-  vendorId,
+  uniqueItemIds,
   uniqueSubCategoryIds,
   offset,
   limit,
 }: {
   prisma: PrismaService;
-  vendorId: string;
+  uniqueItemIds: string[];
   uniqueSubCategoryIds: string[];
   offset: number;
   limit: number;
 }) {
   const where: Prisma.FoodPreferenceWhereInput = {
     isActive: true,
-    vendorPreferences: {
+    itemPreferences: {
       some: {
-        vendorId,
+        itemId: { in: uniqueItemIds },
       },
     },
     subCategories: {
@@ -193,6 +214,10 @@ export async function fetchPaginatedFoodPreferencesForSubCategories({
         id: true,
         name: true,
         nameTamil: true,
+        itemPreferences: {
+          where: { itemId: { in: uniqueItemIds } },
+          select: { itemId: true },
+        },
         subCategories: {
           select: {
             subCategoryId: true,

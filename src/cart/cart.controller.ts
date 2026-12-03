@@ -32,6 +32,8 @@ import { RoleGuard } from 'src/common/guards/role.guard';
 import { UpdateCartServiceDto } from './dto/update-cart-service.dto';
 import { BestOfferItemDto } from './dto/bestoffer-item.dto';
 import { GetCartQueryDto } from './dto/get-cart-query.dto';
+import { UpdateCartItemPreferencesDto } from './dto/update-cart-item-preferences.dto';
+import { UpdateCartBannerPreferencesDto } from './dto/update-cart-banner-preferences.dto';
 
 @ApiTags('cart')
 @Controller('cart')
@@ -59,6 +61,8 @@ export class CartController {
       userId,
       offset: offsetNum,
       limit: limitNum,
+      city: query.city,
+      shopCityId: query.shopCityId,
     });
   }
 
@@ -276,6 +280,62 @@ export class CartController {
       userId,
       res,
       cartBannerId,
+    });
+  }
+
+  @Roles(Role.CUSTOMER)
+  @UseGuards(AuthGuard, RoleGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update food preferences and instruction for a specific cart item',
+  })
+  @ApiParam({
+    name: 'cartItemId',
+    type: String,
+    description: 'The ID of the cartItem',
+  })
+  @Patch('cartItem/:cartItemId/preferences')
+  async updateCartItemPreferences(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param('cartItemId') cartItemId: string,
+    @Body() body: UpdateCartItemPreferencesDto,
+  ) {
+    const userId = extractUserIdFromRequest(req);
+    await this.cartService.updateCartItemPreferences({
+      userId,
+      cartItemId,
+      foodPreferenceIds: body.foodPreferenceIds,
+      instruction: body.instruction,
+      res,
+    });
+  }
+
+  @Roles(Role.CUSTOMER)
+  @UseGuards(AuthGuard, RoleGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Update per-item food preferences for items inside a combo banner in cart',
+  })
+  @ApiParam({
+    name: 'cartBannerId',
+    type: String,
+    description: 'The ID of the cartBanner',
+  })
+  @Patch('banner/:cartBannerId/preferences')
+  async updateCartBannerPreferences(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param('cartBannerId') cartBannerId: string,
+    @Body() body: UpdateCartBannerPreferencesDto,
+  ) {
+    const userId = extractUserIdFromRequest(req);
+    await this.cartService.updateCartBannerPreferences({
+      userId,
+      cartBannerId,
+      items: body.items,
+      res,
     });
   }
 }

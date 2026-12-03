@@ -31,7 +31,11 @@ import { buildShopInfoCityFilter } from 'src/common/functions/city-filter.utils'
 import { calculateBayesianScore } from 'src/common/functions/rating.utils';
 import { GetItemQueryDto } from './dto/get-item-query.dto';
 import { UpdateItemVerification } from './utils/update-item.utils';
-import { getItemWithAvgRating, includeItem } from './utils/get-item.utils';
+import {
+  getItemWithAvgRating,
+  includeItem,
+  validateSubCategoryFoodPreferences,
+} from './utils/get-item.utils';
 import { VendorSubscriptionService } from 'src/vendor-subscription/vendor-subscription.service';
 
 @Injectable()
@@ -100,6 +104,9 @@ export class ItemService {
       itemId: query.itemId,
     });
 
+    const maxFoodPreferenceLimit =
+      Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 3;
+
     const meta = this.metaDataService.createMetaData({
       totalCount,
       offset,
@@ -112,7 +119,10 @@ export class ItemService {
       initialDate,
       res,
       data: itemWithVendor,
-      meta,
+      meta: {
+        ...meta,
+        maxFoodPreferenceLimit,
+      },
       message: 'Items retrieved successfully',
       statusCode: 200,
     });
@@ -164,13 +174,19 @@ export class ItemService {
       shopCityId,
     });
 
-    const meta = this.metaDataService.createMetaData({
-      totalCount,
-      offset,
-      limit,
-      path: 'item/popular',
-      queries,
-    });
+    const maxFoodPreferenceLimit =
+      Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 3;
+
+    const meta = {
+      ...this.metaDataService.createMetaData({
+        totalCount,
+        offset,
+        limit,
+        path: 'item/popular',
+        queries,
+      }),
+      maxFoodPreferenceLimit,
+    };
 
     if (totalCount === 0) {
       return this.responseService.successResponse({
@@ -342,6 +358,13 @@ export class ItemService {
     if (await this.findItemByName(body.name, vendorId)) {
       throw new BadRequestException(`${body.name} is already present`);
     }
+
+    const validFoodPreferenceIds = await validateSubCategoryFoodPreferences({
+      prisma: this.prisma,
+      subCategoryId,
+      foodPreferenceIds: body.foodPreferenceIds,
+    });
+
     try {
       const item = await this.prisma.item.create({
         data: {
@@ -369,9 +392,23 @@ export class ItemService {
               })),
             },
           },
+          ...(validFoodPreferenceIds.length > 0 && {
+            itemFoodPreferences: {
+              create: validFoodPreferenceIds.map((foodPreferenceId) => ({
+                foodPreferenceId,
+              })),
+            },
+          }),
         },
         include: {
           itemImage: true,
+          itemFoodPreferences: {
+            include: {
+              foodPreference: {
+                select: { id: true, name: true, nameTamil: true },
+              },
+            },
+          },
         },
       });
 
@@ -493,14 +530,57 @@ export class ItemService {
       },
     };
 
+    const targetSubCategoryId = body.subCategoryId ?? item.subCategoryId;
+    const validFoodPreferenceIds =
+      body.foodPreferenceIds !== undefined
+        ? await validateSubCategoryFoodPreferences({
+            prisma: this.prisma,
+            subCategoryId: targetSubCategoryId,
+            foodPreferenceIds: body.foodPreferenceIds,
+          })
+        : undefined;
+
     try {
       const result = await this.prisma.$transaction(async (tx) => {
+        if (validFoodPreferenceIds !== undefined) {
+          await tx.itemFoodPreference.deleteMany({
+            where: { itemId },
+          });
+          if (validFoodPreferenceIds.length > 0) {
+            await tx.itemFoodPreference.createMany({
+              data: validFoodPreferenceIds.map((foodPreferenceId) => ({
+                itemId,
+                foodPreferenceId,
+              })),
+            });
+          }
+        } else if (body.subCategoryId && body.subCategoryId !== item.subCategoryId) {
+          // If subcategory changed without an explicit preference list, drop preferences from the old subcategory
+          await tx.itemFoodPreference.deleteMany({
+            where: {
+              itemId,
+              foodPreference: {
+                subCategories: {
+                  none: { subCategoryId: body.subCategoryId },
+                },
+              },
+            },
+          });
+        }
+
         //update new Image
         const updatedItem = await tx.item.update({
           where: { id: itemId },
           ...updateQuery,
           include: {
             itemImage: true,
+            itemFoodPreferences: {
+              include: {
+                foodPreference: {
+                  select: { id: true, name: true, nameTamil: true },
+                },
+              },
+            },
           },
         });
 

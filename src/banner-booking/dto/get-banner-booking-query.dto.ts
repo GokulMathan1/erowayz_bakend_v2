@@ -1,8 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { OrderStatus } from '@prisma/client';
-import { IsEnum, IsNumberString, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsNumberString, IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class GetBannerBookingQueryDto {
+  @ApiPropertyOptional({
+    description: 'Booking unique UUID (Booking.id)',
+    type: String,
+  })
+  @IsUUID('4')
+  @IsOptional()
+  id?: string;
   @ApiPropertyOptional({
     description: 'Start date in ISO string format (YYYY-MM-DD)',
     type: String,

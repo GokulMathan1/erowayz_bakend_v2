@@ -1,7 +1,22 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNumberString, IsOptional, IsString } from 'class-validator';
+import { IsNumberString, IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class CustomerGetOrderQueryDto {
+  @ApiPropertyOptional({
+    description: 'Order unique UUID (Order.id)',
+    type: String,
+  })
+  @IsUUID('4')
+  @IsOptional()
+  id?: string;
+
+  @ApiPropertyOptional({
+    description: 'Human-readable Order ID (Order.orderId)',
+    type: String,
+  })
+  @IsString()
+  @IsOptional()
+  orderId?: string;
   @ApiPropertyOptional({
     description: 'Start date in ISO string format (YYYY-MM-DD)',
     type: String,

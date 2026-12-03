@@ -102,6 +102,24 @@ const itemInclude: Prisma.ItemInclude = {
     },
   },
   productUnit: true,
+  itemFoodPreferences: {
+    where: {
+      foodPreference: {
+        isActive: true,
+      },
+    },
+    select: {
+      id: true,
+      foodPreferenceId: true,
+      foodPreference: {
+        select: {
+          id: true,
+          name: true,
+          nameTamil: true,
+        },
+      },
+    },
+  },
 };
 
 @Injectable()

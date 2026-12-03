@@ -6,7 +6,11 @@ import { ResponseService } from '../response/response.service';
 import { RedisService } from '../redis/redis.service';
 import { HomeApiDto } from './dto/home-api.dto';
 import { GetVendorDashboardQueryDto } from './dto/get-vendor-dashboard-query.dto';
-import { OrderPaymentType, VendorCategoryType } from '@prisma/client';
+import {
+  OrderPaymentStatus,
+  OrderPaymentType,
+  VendorCategoryType,
+} from '@prisma/client';
 import { getUtcTimeRangeForIstRange } from '../coins-settlement/utils/get-coins-settlement.utils';
 import { fetchVendorRatingSummary } from '../vendor-rating/utils/get-common-vendor-rating.utils';
 
@@ -94,13 +98,78 @@ export class HomeApiService {
       },
     });
 
-    // 3. Payment methods breakdown
-    const [totalOrdersByCash, totalOrdersByJuspay, totalOrdersByCoins] =
-      await Promise.all([
-        this.prisma.order.count({
-          where: {
-            orderPayment: {
-              type: OrderPaymentType.CASH,
+    // 3. Payment methods breakdown (counts + paid amounts)
+    const [
+      totalOrdersByCash,
+      totalOrdersByJuspay,
+      totalOrdersByCoins,
+      paymentAmounts,
+    ] = await Promise.all([
+      this.prisma.order.count({
+        where: {
+          orderPayment: {
+            type: OrderPaymentType.CASH,
+          },
+          orderItems: {
+            some: {
+              item: {
+                vendorId: vendorId,
+              },
+            },
+          },
+          createdAt: {
+            gte: start,
+            lte: end,
+          },
+        },
+      }),
+      this.prisma.order.count({
+        where: {
+          orderPayment: {
+            type: OrderPaymentType.JUSPAY,
+          },
+          orderItems: {
+            some: {
+              item: {
+                vendorId: vendorId,
+              },
+            },
+          },
+          createdAt: {
+            gte: start,
+            lte: end,
+          },
+        },
+      }),
+      this.prisma.order.count({
+        where: {
+          orderPayment: {
+            type: OrderPaymentType.COINS,
+          },
+          orderItems: {
+            some: {
+              item: {
+                vendorId: vendorId,
+              },
+            },
+          },
+          createdAt: {
+            gte: start,
+            lte: end,
+          },
+        },
+      }),
+      this.prisma.orderPayment.groupBy({
+        by: ['type'],
+        _sum: {
+          paidedAmount: true,
+        },
+        where: {
+          status: OrderPaymentStatus.COMPLETED,
+          order: {
+            createdAt: {
+              gte: start,
+              lte: end,
             },
             orderItems: {
               some: {
@@ -109,49 +178,29 @@ export class HomeApiService {
                 },
               },
             },
-            createdAt: {
-              gte: start,
-              lte: end,
-            },
           },
-        }),
-        this.prisma.order.count({
-          where: {
-            orderPayment: {
-              type: OrderPaymentType.JUSPAY,
-            },
-            orderItems: {
-              some: {
-                item: {
-                  vendorId: vendorId,
-                },
-              },
-            },
-            createdAt: {
-              gte: start,
-              lte: end,
-            },
-          },
-        }),
-        this.prisma.order.count({
-          where: {
-            orderPayment: {
-              type: OrderPaymentType.COINS,
-            },
-            orderItems: {
-              some: {
-                item: {
-                  vendorId: vendorId,
-                },
-              },
-            },
-            createdAt: {
-              gte: start,
-              lte: end,
-            },
-          },
-        }),
-      ]);
+        },
+      }),
+    ]);
+
+    const amountByPaymentMethod = {
+      CASH: 0,
+      JUSPAY: 0,
+      COINS: 0,
+      total: 0,
+    };
+
+    for (const row of paymentAmounts) {
+      const amt = Number(Number(row._sum.paidedAmount ?? 0).toFixed(2));
+      amountByPaymentMethod[row.type] = amt;
+    }
+    amountByPaymentMethod.total = Number(
+      (
+        amountByPaymentMethod.CASH +
+        amountByPaymentMethod.JUSPAY +
+        amountByPaymentMethod.COINS
+      ).toFixed(2),
+    );
 
     return {
       dateRange: {
@@ -179,6 +228,7 @@ export class HomeApiService {
         JUSPAY: totalOrdersByJuspay,
         COINS: totalOrdersByCoins,
       },
+      amountByPaymentMethod,
     };
   }
 

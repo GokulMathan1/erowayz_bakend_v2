@@ -46,7 +46,53 @@ export class FoodPreferenceService {
     const offset = Number(query.offset || '0');
     const limit = Number(query.limit || '10');
 
-    const { cart, vendorId, uniqueSubCategoryIds } =
+    const maxSelectionLimit =
+      Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 3;
+
+    if (query.itemId) {
+      const item = await this.prisma.item.findUnique({
+        where: { id: query.itemId },
+        select: { id: true, subCategoryId: true },
+      });
+
+      if (!item) {
+        throw new NotFoundException('Item not found');
+      }
+
+      const { totalCount, preferences } =
+        await fetchPaginatedFoodPreferencesForSubCategories({
+          prisma: this.prisma,
+          uniqueItemIds: [item.id],
+          uniqueSubCategoryIds: [item.subCategoryId],
+          offset,
+          limit,
+        });
+
+      const meta = this.metadataService.createMetaData({
+        totalCount,
+        offset,
+        limit,
+        path: 'food-preference/customer',
+        queries: buildQueryParams({ itemId: item.id }),
+      });
+
+      return this.response.successResponse({
+        res,
+        data: {
+          maxSelectionLimit,
+          preferences,
+        },
+        meta: {
+          ...meta,
+          maxSelectionLimit,
+        },
+        message: 'Food preferences retrieved successfully',
+        statusCode: 200,
+        initialDate,
+      });
+    }
+
+    const { cart, vendorId, uniqueSubCategoryIds, uniqueItemIds } =
       await fetchCustomerCartWithSubCategories({
         prisma: this.prisma,
         userId,
@@ -57,10 +103,12 @@ export class FoodPreferenceService {
       cartId: cart?.id,
     });
 
-    const maxSelectionLimit =
-      Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 5;
-
-    if (!cart || !vendorId || uniqueSubCategoryIds.length === 0) {
+    if (
+      !cart ||
+      !vendorId ||
+      uniqueSubCategoryIds.length === 0 ||
+      uniqueItemIds.length === 0
+    ) {
       const emptyMeta = this.metadataService.createMetaData({
         totalCount: 0,
         offset,
@@ -88,7 +136,7 @@ export class FoodPreferenceService {
     const { totalCount, preferences } =
       await fetchPaginatedFoodPreferencesForSubCategories({
         prisma: this.prisma,
-        vendorId,
+        uniqueItemIds,
         uniqueSubCategoryIds,
         offset,
         limit,
@@ -119,23 +167,43 @@ export class FoodPreferenceService {
   }
 
   /**
-   * Vendor: List paginated active Admin-created food preferences with search & vendor toggle status (default false).
+   * Vendor: List paginated active Admin-created food preferences for a specific item
+   * (scoped to the item's subcategory, with per-item isEnabled status).
    */
   async getVendorFoodPreferences({
     vendorId,
     query,
     res,
+    itemId: paramItemId,
   }: {
     vendorId: string;
     query: GetVendorFoodPreferenceQueryDto;
     res: Response;
+    itemId?: string;
   }) {
     const initialDate = new Date();
     const { subCategoryId, isEnabled, search } = query;
+    const targetItemId = paramItemId ?? query.itemId;
     const offset = Number(query.offset || '0');
     const limit = Number(query.limit || '10');
 
-    const where = buildVendorFoodPreferenceWhereFilter({ vendorId, query });
+    let resolvedSubCategoryId = subCategoryId;
+    if (targetItemId) {
+      const item = await this.prisma.item.findFirst({
+        where: { id: targetItemId, vendorId },
+        select: { id: true, subCategoryId: true },
+      });
+      if (!item) {
+        throw new NotFoundException('Item not found for this vendor');
+      }
+      resolvedSubCategoryId = resolvedSubCategoryId ?? item.subCategoryId;
+    }
+
+    const where = buildVendorFoodPreferenceWhereFilter({
+      itemId: targetItemId,
+      subCategoryId: resolvedSubCategoryId,
+      query,
+    });
 
     const [totalCount, records] = await Promise.all([
       this.prisma.foodPreference.count({ where }),
@@ -156,22 +224,32 @@ export class FoodPreferenceService {
               },
             },
           },
-          vendorPreferences: {
-            where: { vendorId },
-            select: { id: true },
-            take: 1,
-          },
+          ...(targetItemId
+            ? {
+                itemPreferences: {
+                  where: { itemId: targetItemId },
+                  select: { id: true },
+                  take: 1,
+                },
+              }
+            : {}),
         },
       }),
     ]);
 
-    const preferences = records.map(({ vendorPreferences, ...pref }) => ({
-      ...pref,
-      isEnabled: vendorPreferences.length > 0,
-    }));
+    const preferences = records.map((record) => {
+      const { itemPreferences, ...pref } = record as typeof record & {
+        itemPreferences?: { id: string }[];
+      };
+      return {
+        ...pref,
+        isEnabled: targetItemId ? (itemPreferences?.length ?? 0) > 0 : false,
+      };
+    });
 
     const queries = buildQueryParams({
-      subCategoryId,
+      itemId: targetItemId,
+      subCategoryId: resolvedSubCategoryId,
       isEnabled,
       search,
     });
@@ -180,7 +258,9 @@ export class FoodPreferenceService {
       totalCount,
       offset,
       limit,
-      path: 'food-preference/vendor',
+      path: targetItemId
+        ? `food-preference/vendor/item/${targetItemId}`
+        : 'food-preference/vendor',
       queries,
     });
 
@@ -195,37 +275,54 @@ export class FoodPreferenceService {
   }
 
   /**
-   * Vendor: Enable or disable a specific Admin-created food preference for this vendor.
+   * Vendor: Enable or disable a specific Admin-created food preference for a specific item.
+   * Enabling creates/upserts ItemFoodPreference; disabling deletes the row.
    */
-  async toggleVendorFoodPreference({
+  async toggleVendorItemFoodPreference({
     vendorId,
+    itemId,
     foodPreferenceId,
     isEnabled,
     res,
   }: {
     vendorId: string;
+    itemId: string;
     foodPreferenceId: string;
     isEnabled: boolean;
     res: Response;
   }) {
     const initialDate = new Date();
 
+    const item = await this.prisma.item.findFirst({
+      where: { id: itemId, vendorId },
+      select: { id: true, subCategoryId: true },
+    });
+
+    if (!item) {
+      throw new NotFoundException('Item not found for this vendor');
+    }
+
     const preference = await this.prisma.foodPreference.findFirst({
       where: {
         id: foodPreferenceId,
         isActive: true,
+        subCategories: {
+          some: { subCategoryId: item.subCategoryId },
+        },
       },
       select: { id: true, name: true, nameTamil: true },
     });
 
     if (!preference) {
-      throw new NotFoundException('Active food preference not found');
+      throw new NotFoundException(
+        'Active food preference not found for this item subcategory',
+      );
     }
 
     if (!isEnabled) {
-      await this.prisma.vendorFoodPreference.deleteMany({
+      await this.prisma.itemFoodPreference.deleteMany({
         where: {
-          vendorId,
+          itemId,
           foodPreferenceId,
         },
       });
@@ -233,27 +330,27 @@ export class FoodPreferenceService {
       return this.response.successResponse({
         res,
         data: {
-          vendorId,
+          itemId,
           foodPreferenceId,
           isEnabled: false,
           foodPreference: preference,
         },
-        message: 'Food preference disabled successfully',
+        message: 'Food preference disabled for item successfully',
         statusCode: 200,
         initialDate,
       });
     }
 
-    const enabledRecord = await this.prisma.vendorFoodPreference.upsert({
+    const enabledRecord = await this.prisma.itemFoodPreference.upsert({
       where: {
-        vendorId_foodPreferenceId: {
-          vendorId,
+        itemId_foodPreferenceId: {
+          itemId,
           foodPreferenceId,
         },
       },
       update: {},
       create: {
-        vendorId,
+        itemId,
         foodPreferenceId,
       },
     });
@@ -262,12 +359,12 @@ export class FoodPreferenceService {
       res,
       data: {
         id: enabledRecord.id,
-        vendorId: enabledRecord.vendorId,
+        itemId: enabledRecord.itemId,
         foodPreferenceId: enabledRecord.foodPreferenceId,
         isEnabled: true,
         foodPreference: preference,
       },
-      message: 'Food preference enabled successfully',
+      message: 'Food preference enabled for item successfully',
       statusCode: 200,
       initialDate,
     });
@@ -313,7 +410,7 @@ export class FoodPreferenceService {
           },
           _count: {
             select: {
-              orderFoodPreferences: true,
+              orderItemFoodPreferences: true,
             },
           },
         },

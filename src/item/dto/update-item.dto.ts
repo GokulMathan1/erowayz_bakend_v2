@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Status } from '@prisma/client';
+import { Transform } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
@@ -7,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Min,
   Validate,
   ValidateIf,
@@ -221,6 +223,34 @@ export class UpdateItemDto {
   @IsNotEmpty({ message: 'Status should not be empty' })
   @IsEnum(Status)
   status?: Status;
+
+  @ApiPropertyOptional({
+    description:
+      'Optional FoodPreference UUIDs to replace the item preferences (pass [] to clear all)',
+    type: [String],
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined || value === null) return undefined;
+    if (value === '') return [];
+    if (Array.isArray(value)) return value.filter(Boolean);
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          return Array.isArray(parsed) ? parsed.filter(Boolean) : [trimmed];
+        } catch {
+          return [trimmed];
+        }
+      }
+      return trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+    return value;
+  })
+  @IsArray({ message: 'foodPreferenceIds must be an array of UUIDs' })
+  @IsUUID('4', { each: true, message: 'Each foodPreferenceId must be a valid UUID' })
+  foodPreferenceIds?: string[];
 
   @ApiProperty({
     format: 'binary',

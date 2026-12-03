@@ -347,7 +347,7 @@ export class AuthService {
       );
     }
 
-    //need to alter
+  
 
     let sessionId: string = '';
     let expiresAt: string = '';
@@ -572,6 +572,7 @@ export class AuthService {
     }
 
     // 2. Trigger WhatsApp OTP verification
+
     try {
       const response = await axios.post<VerifyOtpInterface>(
         this.WHATSAPP_OTP_VERIFY,

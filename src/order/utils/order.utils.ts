@@ -376,8 +376,20 @@ export function buildCombinedOrderItemsData({
   cartItems,
   cartBanners,
 }: {
-  cartItems: OrderCartItemInput[];
-  cartBanners: OrderCartBannerInput[];
+  cartItems: Array<
+    OrderCartItemInput & {
+      instruction?: string | null;
+      cartItemFoodPreferences?: Array<{ foodPreferenceId: string }>;
+    }
+  >;
+  cartBanners: Array<
+    OrderCartBannerInput & {
+      cartBannerItemFoodPreferences?: Array<{
+        itemId: string;
+        foodPreferenceId: string;
+      }>;
+    }
+  >;
 }) {
   const itemMap = new Map<
     string,
@@ -386,7 +398,9 @@ export function buildCombinedOrderItemsData({
       quantity: number;
       price: number;
       discountPrice?: number | null;
+      instruction?: string | null;
       serviceOptionIds: Set<string>;
+      foodPreferenceIds: Set<string>;
     }
   >();
 
@@ -396,13 +410,25 @@ export function buildCombinedOrderItemsData({
       quantity: 0,
       price: ci.item.price,
       discountPrice: ci.item.discountPrice,
+      instruction: ci.instruction ?? null,
       serviceOptionIds: new Set<string>(),
+      foodPreferenceIds: new Set<string>(),
     };
     existing.quantity += ci.quantity;
+    if (ci.instruction && !existing.instruction) {
+      existing.instruction = ci.instruction;
+    }
     if (ci.cartItemVendorServiceOption) {
       for (const so of ci.cartItemVendorServiceOption) {
         if (so.vendorServiceOptionId) {
           existing.serviceOptionIds.add(so.vendorServiceOptionId);
+        }
+      }
+    }
+    if (ci.cartItemFoodPreferences) {
+      for (const fp of ci.cartItemFoodPreferences) {
+        if (fp.foodPreferenceId) {
+          existing.foodPreferenceIds.add(fp.foodPreferenceId);
         }
       }
     }
@@ -418,13 +444,22 @@ export function buildCombinedOrderItemsData({
           quantity: 0,
           price: bi.item.price,
           discountPrice: bi.item.discountPrice,
+          instruction: null,
           serviceOptionIds: new Set<string>(),
+          foodPreferenceIds: new Set<string>(),
         };
         existing.quantity += cb.quantity * bi.quantity;
         if (cb.cartBannerVendorServiceOption) {
           for (const so of cb.cartBannerVendorServiceOption) {
             if (so.vendorServiceOptionId) {
               existing.serviceOptionIds.add(so.vendorServiceOptionId);
+            }
+          }
+        }
+        if (cb.cartBannerItemFoodPreferences) {
+          for (const fp of cb.cartBannerItemFoodPreferences) {
+            if (fp.itemId === bi.itemId && fp.foodPreferenceId) {
+              existing.foodPreferenceIds.add(fp.foodPreferenceId);
             }
           }
         }
@@ -438,69 +473,61 @@ export function buildCombinedOrderItemsData({
     quantity: item.quantity,
     price: item.price,
     discountPrice: item.discountPrice,
+    ...(item.instruction ? { instruction: item.instruction } : {}),
     orderItemVendorServiceOption: {
       create: Array.from(item.serviceOptionIds).map((vsoId) => ({
         vendorServiceOptionId: vsoId,
       })),
     },
+    ...(item.foodPreferenceIds.size > 0
+      ? {
+          orderItemFoodPreferences: {
+            create: Array.from(item.foodPreferenceIds).map((fpId) => ({
+              foodPreferenceId: fpId,
+            })),
+          },
+        }
+      : {}),
   }));
 }
 
 export async function validateOrderFoodPreferences({
   prisma,
-  vendorId,
+  itemId,
   foodPreferenceIds,
-  cartItems,
 }: {
   prisma: PrismaService;
-  vendorId?: string;
+  itemId?: string;
   foodPreferenceIds?: string[];
-  cartItems: Array<{
-    subCategoryId?: string;
-    item?: { subCategoryId?: string };
-  }>;
 }): Promise<string[]> {
-  if (!foodPreferenceIds || foodPreferenceIds.length === 0) {
+  if (!foodPreferenceIds || foodPreferenceIds.length === 0 || !itemId) {
     return [];
   }
 
-  const maxAllowed = Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 5;
+  const uniqueIds = [...new Set(foodPreferenceIds)];
+  const maxAllowed = Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 3;
 
-  if (foodPreferenceIds.length > maxAllowed) {
+  if (uniqueIds.length > maxAllowed) {
     throw new BadRequestException(
-      `You can select at most ${maxAllowed} food preferences per order`,
+      `You can select at most ${maxAllowed} food preferences per item`,
     );
   }
 
-  const subCategoryIds = [
-    ...new Set(
-      cartItems
-        .map((ci) => ci.subCategoryId ?? ci.item?.subCategoryId)
-        .filter(Boolean) as string[],
-    ),
-  ];
-
-  if (subCategoryIds.length === 0) {
-    return [];
-  }
+  const item = await prisma.item.findUnique({
+    where: { id: itemId },
+    select: { subCategoryId: true },
+  });
+  if (!item) return [];
 
   const validPreferences = await prisma.foodPreference.findMany({
     where: {
-      id: { in: foodPreferenceIds },
+      id: { in: uniqueIds },
       isActive: true,
-      ...(vendorId
-        ? {
-            vendorPreferences: {
-              some: {
-                vendorId,
-              },
-            },
-          }
-        : {}),
+      itemPreferences: {
+        some: { itemId },
+      },
       subCategories: {
-        some: {
-          subCategoryId: { in: subCategoryIds },
-        },
+        some: { subCategoryId: item.subCategoryId },
       },
     },
     select: { id: true },

@@ -136,11 +136,20 @@ export class OrderService {
   }) {
     const initialDate = new Date();
 
-    const { startDate, endDate, serviceOptionsIds, paymentMode, orderStatus } =
-      query;
+    const {
+      id,
+      orderId,
+      startDate,
+      endDate,
+      serviceOptionsIds,
+      paymentMode,
+      orderStatus,
+    } = query;
 
     const where: Prisma.OrderWhereInput = buildOrderWhereFilter({
       vendorId,
+      id,
+      orderId,
       startDate,
       endDate,
       serviceOptionsIds,
@@ -177,6 +186,17 @@ export class OrderService {
                   },
                 },
               },
+              orderItemFoodPreferences: {
+                include: {
+                  foodPreference: {
+                    select: {
+                      id: true,
+                      name: true,
+                      nameTamil: true,
+                    },
+                  },
+                },
+              },
             },
           },
           orderedUser: {
@@ -208,7 +228,31 @@ export class OrderService {
       }),
     ]);
 
+    const userIds = orders.map((o) => o.userId).filter(Boolean) as string[];
+    const trustMap =
+      await this.trustBadgeService.batchGetCustomerTrustStatus(userIds);
+
+    const enrichedOrders = orders.map((order) => {
+      const trust = order.userId ? trustMap.get(order.userId) : undefined;
+      return {
+        ...order,
+        orderedUser: order.orderedUser
+          ? {
+              ...order.orderedUser,
+              isTrustedCustomer: trust?.isTrustedCustomer ?? false,
+              totalCompletedOrders: trust?.totalCompletedOrders ?? 0,
+              trustBadge: trust ?? {
+                isTrustedCustomer: false,
+                totalCompletedOrders: 0,
+              },
+            }
+          : null,
+      };
+    });
+
     const queries = buildQueryParams({
+      id,
+      orderId,
       startDate,
       endDate,
       serviceOptionsIds,
@@ -227,7 +271,7 @@ export class OrderService {
     return this.response.successResponse({
       initialDate,
       res,
-      data: { vendor, orders },
+      data: { vendor, orders: enrichedOrders },
       meta,
       message: 'Order retrieved successfully',
       statusCode: 200,
@@ -249,10 +293,12 @@ export class OrderService {
   }) {
     const initialDate = new Date();
 
-    const { startDate, endDate } = query;
+    const { id, orderId, startDate, endDate } = query;
 
     const where: Prisma.OrderWhereInput = buildCustomerOrderWhereFilter({
       userId,
+      id,
+      orderId,
       startDate,
       endDate,
     });
@@ -294,6 +340,17 @@ export class OrderService {
                 },
               },
             },
+            orderItemFoodPreferences: {
+              include: {
+                foodPreference: {
+                  select: {
+                    id: true,
+                    name: true,
+                    nameTamil: true,
+                  },
+                },
+              },
+            },
             review: true,
           },
         },
@@ -308,17 +365,6 @@ export class OrderService {
         },
         orderPayment: true,
         customerReport: CUSTOMER_REPORT_INLINE_SELECT,
-        orderFoodPreferences: {
-          select: {
-            foodPreference: {
-              select: {
-                id: true,
-                name: true,
-                nameTamil: true,
-              },
-            },
-          },
-        },
       },
     });
 
@@ -405,6 +451,17 @@ export class OrderService {
                 vendorServiceOption: {
                   include: {
                     serviceOption: true,
+                  },
+                },
+              },
+            },
+            orderItemFoodPreferences: {
+              include: {
+                foodPreference: {
+                  select: {
+                    id: true,
+                    name: true,
+                    nameTamil: true,
                   },
                 },
               },
@@ -862,23 +919,6 @@ export class OrderService {
     const orderId = await createOrderId(this.prisma);
     const vendorUserId = cart.vendor.User.id;
 
-    const allCartItemsForPreferences = [
-      ...cartItems,
-      ...cartBanners.flatMap((cb) =>
-        (cb.banner.bannerItems || []).map((bi) => ({
-          subCategoryId: bi.item?.subCategoryId,
-          item: bi.item,
-        })),
-      ),
-    ];
-
-    const validFoodPreferenceIds = await validateOrderFoodPreferences({
-      prisma: this.prisma,
-      vendorId: cart.vendorId,
-      foodPreferenceIds,
-      cartItems: allCartItemsForPreferences,
-    });
-
     for (let attempt = 0; attempt < this.MAX_RETRIES; attempt++) {
       try {
         const result = await this.prisma.$transaction(
@@ -942,13 +982,6 @@ export class OrderService {
                     create: orderBannersData,
                   },
                 }),
-                ...(validFoodPreferenceIds.length > 0 && {
-                  orderFoodPreferences: {
-                    create: validFoodPreferenceIds.map((id) => ({
-                      foodPreferenceId: id,
-                    })),
-                  },
-                }),
                 platformFee: platformFee?.fee ?? 0,
                 totalPrice: totals.total,
                 finalPayableAmount: bestPrice,
@@ -967,6 +1000,25 @@ export class OrderService {
                 orderId: true,
                 bannerId: true,
                 expiryAt: true,
+                orderItems: {
+                  select: {
+                    id: true,
+                    itemId: true,
+                    quantity: true,
+                    instruction: true,
+                    orderItemFoodPreferences: {
+                      select: {
+                        foodPreference: {
+                          select: {
+                            id: true,
+                            name: true,
+                            nameTamil: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
                 orderBanners: {
                   select: {
                     id: true,
@@ -974,17 +1026,6 @@ export class OrderService {
                     bannerName: true,
                     quantity: true,
                     discountApplied: true,
-                  },
-                },
-                orderFoodPreferences: {
-                  select: {
-                    foodPreference: {
-                      select: {
-                        id: true,
-                        name: true,
-                        nameTamil: true,
-                      },
-                    },
                   },
                 },
                 orderedUser: {
@@ -1315,6 +1356,17 @@ export class OrderService {
                 },
               },
             },
+            orderItemFoodPreferences: {
+              include: {
+                foodPreference: {
+                  select: {
+                    id: true,
+                    name: true,
+                    nameTamil: true,
+                  },
+                },
+              },
+            },
             item: true,
           },
         },
@@ -1326,17 +1378,6 @@ export class OrderService {
             customerReport: CUSTOMER_REPORT_INLINE_SELECT,
             vendorReport: VENDOR_REPORT_INLINE_SELECT,
           }),
-        orderFoodPreferences: {
-          select: {
-            foodPreference: {
-              select: {
-                id: true,
-                name: true,
-                nameTamil: true,
-              },
-            },
-          },
-        },
       },
     });
   }
@@ -1364,6 +1405,17 @@ export class OrderService {
             vendorServiceOption: {
               include: {
                 serviceOption: true,
+              },
+            },
+          },
+        },
+        orderItemFoodPreferences: {
+          include: {
+            foodPreference: {
+              select: {
+                id: true,
+                name: true,
+                nameTamil: true,
               },
             },
           },

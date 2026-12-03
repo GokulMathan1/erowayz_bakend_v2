@@ -6,6 +6,15 @@ import { ResponseModule } from 'src/response/response.module';
 import { MetadataModule } from 'src/metadata/metadata.module';
 import { VendorRatingModule } from 'src/vendor-rating/vendor-rating.module';
 import { BusinessLoadModule } from 'src/business-load/business-load.module';
+import { NotificationModule } from 'src/notification/notification.module';
+import { UserModule } from 'src/user/user.module';
+import { WalletModule } from 'src/wallet/wallet.module';
+import { VendorModule } from 'src/vendor/vendor.module';
+import { BannerModule } from 'src/banner/banner.module';
+import { ItemModule } from 'src/item/item.module';
+import { CategoryModule } from 'src/category/category.module';
+import { CityModule } from 'src/city/city.module';
+import { PosterModule } from 'src/poster/poster.module';
 
 @Module({
   imports: [
@@ -14,6 +23,15 @@ import { BusinessLoadModule } from 'src/business-load/business-load.module';
     MetadataModule,
     VendorRatingModule,
     BusinessLoadModule,
+    NotificationModule,
+    UserModule,
+    WalletModule,
+    VendorModule,
+    BannerModule,
+    ItemModule,
+    CategoryModule,
+    CityModule,
+    PosterModule,
   ],
   controllers: [UnifiedController],
   providers: [UnifiedService],

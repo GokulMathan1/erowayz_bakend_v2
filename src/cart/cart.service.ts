@@ -13,9 +13,11 @@ import { ItemService } from 'src/item/item.service';
 import { Response } from 'express';
 import { UpdateCartDto } from './dto/update-cart.dto';
 import { BannerService } from 'src/banner/banner.service';
-import { Cart } from '@prisma/client';
+import { Cart, Prisma } from '@prisma/client';
 import { MetadataService } from 'src/metadata/metadata.service';
 import { VendorServiceOptionService } from 'src/vendor-service-option/vendor-service-option.service';
+import { buildShopInfoCityFilter } from 'src/common/functions/city-filter.utils';
+import { buildQueryParams } from 'src/common/functions/buildQueryParams';
 import { UpdateCartServiceDto } from './dto/update-cart-service.dto';
 import { BestOfferItemDto } from './dto/bestoffer-item.dto';
 import { calculateBestPriceForItem } from './utils/cart.utils';
@@ -132,6 +134,17 @@ export class CartService {
               },
             },
           },
+          cartItemFoodPreferences: {
+            include: {
+              foodPreference: {
+                select: {
+                  id: true,
+                  name: true,
+                  nameTamil: true,
+                },
+              },
+            },
+          },
         },
       }),
       this.prisma.cartBanner.findMany({
@@ -157,6 +170,16 @@ export class CartService {
                       productstatus: true,
                       status: true,
                       itemImage: true,
+                      itemFoodPreferences: {
+                        where: { foodPreference: { isActive: true } },
+                        select: {
+                          id: true,
+                          foodPreferenceId: true,
+                          foodPreference: {
+                            select: { id: true, name: true, nameTamil: true },
+                          },
+                        },
+                      },
                     },
                   },
                 },
@@ -170,6 +193,16 @@ export class CartService {
                 include: {
                   serviceOption: true,
                 },
+              },
+            },
+          },
+          cartBannerItemFoodPreferences: {
+            select: {
+              id: true,
+              itemId: true,
+              foodPreferenceId: true,
+              foodPreference: {
+                select: { id: true, name: true, nameTamil: true },
               },
             },
           },
@@ -345,24 +378,29 @@ export class CartService {
     offset,
     limit,
     userId,
+    city,
+    shopCityId,
   }: {
     res: Response;
     offset: number;
     limit: number;
     userId: string;
+    city?: string;
+    shopCityId?: string;
   }) {
     const initialDate = new Date();
+    const cityFilter = buildShopInfoCityFilter(city, shopCityId);
+    const where: Prisma.CartWhereInput = {
+      userId,
+      ...(cityFilter ? { vendor: { shopInfo: cityFilter } } : {}),
+    };
 
     const totalCount = await this.prisma.cart.count({
-      where: {
-        userId,
-      },
+      where,
     });
 
     const carts = await this.prisma.cart.findMany({
-      where: {
-        userId,
-      },
+      where,
       select: {
         id: true,
         userId: true,
@@ -407,6 +445,7 @@ export class CartService {
       offset,
       limit,
       path: `cart/${userId}`,
+      queries: buildQueryParams({ city, shopCityId }),
     });
 
     return this.response.successResponse({
@@ -1207,6 +1246,11 @@ export class CartService {
               },
             },
           },
+          cartItemFoodPreferences: {
+            select: {
+              foodPreferenceId: true,
+            },
+          },
         },
       }),
       this.prisma.cartBanner.findMany({
@@ -1224,6 +1268,12 @@ export class CartService {
               vendorServiceOption: {
                 include: { serviceOption: true },
               },
+            },
+          },
+          cartBannerItemFoodPreferences: {
+            select: {
+              itemId: true,
+              foodPreferenceId: true,
             },
           },
         },
@@ -1338,5 +1388,256 @@ export class CartService {
       cartBanners,
       aggregatedRequirements: Array.from(requirementMap.values()),
     };
+  }
+
+  /**
+   * Customer: Save selected per-item food preferences and custom instruction on a CartItem.
+   */
+  async updateCartItemPreferences({
+    userId,
+    cartItemId,
+    foodPreferenceIds,
+    instruction,
+    res,
+  }: {
+    userId: string;
+    cartItemId: string;
+    foodPreferenceIds?: string[];
+    instruction?: string;
+    res: Response;
+  }) {
+    const initialDate = new Date();
+
+    const cartItem = await this.prisma.cartItem.findFirst({
+      where: {
+        id: cartItemId,
+        cart: { userId },
+      },
+      include: {
+        item: {
+          select: { id: true, subCategoryId: true },
+        },
+      },
+    });
+
+    if (!cartItem) {
+      throw new NotFoundException(
+        'Cart item not found or does not belong to the user',
+      );
+    }
+
+    const uniquePrefIds = foodPreferenceIds
+      ? [...new Set(foodPreferenceIds)]
+      : undefined;
+
+    if (uniquePrefIds && uniquePrefIds.length > 0) {
+      const maxSelectionLimit =
+        Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 3;
+      if (uniquePrefIds.length > maxSelectionLimit) {
+        throw new BadRequestException(
+          `Maximum ${maxSelectionLimit} food preferences allowed per item`,
+        );
+      }
+
+      const validItemPrefs = await this.prisma.itemFoodPreference.findMany({
+        where: {
+          itemId: cartItem.itemId,
+          foodPreferenceId: { in: uniquePrefIds },
+          foodPreference: {
+            isActive: true,
+            subCategories: {
+              some: { subCategoryId: cartItem.item.subCategoryId },
+            },
+          },
+        },
+        select: { foodPreferenceId: true },
+      });
+
+      const validSet = new Set(validItemPrefs.map((p) => p.foodPreferenceId));
+      const invalidIds = uniquePrefIds.filter((id) => !validSet.has(id));
+      if (invalidIds.length > 0) {
+        throw new BadRequestException(
+          `Invalid or disabled food preferences for this item: ${invalidIds.join(', ')}`,
+        );
+      }
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (instruction !== undefined) {
+        await tx.cartItem.update({
+          where: { id: cartItem.id },
+          data: { instruction },
+        });
+      }
+
+      if (uniquePrefIds !== undefined) {
+        await tx.cartItemFoodPreference.deleteMany({
+          where: { cartItemId: cartItem.id },
+        });
+        if (uniquePrefIds.length > 0) {
+          await tx.cartItemFoodPreference.createMany({
+            data: uniquePrefIds.map((foodPreferenceId) => ({
+              cartItemId: cartItem.id,
+              foodPreferenceId,
+            })),
+          });
+        }
+      }
+
+      return tx.cartItem.findUnique({
+        where: { id: cartItem.id },
+        include: {
+          cartItemFoodPreferences: {
+            include: {
+              foodPreference: {
+                select: { id: true, name: true, nameTamil: true },
+              },
+            },
+          },
+        },
+      });
+    });
+
+    return this.response.successResponse({
+      res,
+      initialDate,
+      statusCode: 200,
+      message: 'Cart item food preferences updated successfully',
+      data: updated,
+    });
+  }
+
+  /**
+   * Customer: Save selected per-item food preferences for items inside a CartBanner (combo).
+   */
+  async updateCartBannerPreferences({
+    userId,
+    cartBannerId,
+    items,
+    res,
+  }: {
+    userId: string;
+    cartBannerId: string;
+    items: Array<{ itemId: string; foodPreferenceIds: string[] }>;
+    res: Response;
+  }) {
+    const initialDate = new Date();
+    const maxSelectionLimit =
+      Number(process.env.MAX_FOOD_PREFERENCES_PER_ORDER) || 3;
+
+    const cartBanner = await this.prisma.cartBanner.findFirst({
+      where: {
+        id: cartBannerId,
+        cart: { userId },
+      },
+      include: {
+        banner: {
+          include: {
+            bannerItems: {
+              include: {
+                item: { select: { id: true, subCategoryId: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!cartBanner) {
+      throw new NotFoundException(
+        'Cart banner not found or does not belong to the user',
+      );
+    }
+
+    const bannerItemMap = new Map(
+      (cartBanner.banner?.bannerItems || []).map((bi) => [bi.itemId, bi.item]),
+    );
+
+    const rowsToCreate: Array<{
+      cartBannerId: string;
+      itemId: string;
+      foodPreferenceId: string;
+    }> = [];
+
+    for (const entry of items) {
+      const targetItem = bannerItemMap.get(entry.itemId);
+      if (!targetItem) {
+        throw new BadRequestException(
+          `Item ${entry.itemId} does not belong to this combo banner`,
+        );
+      }
+
+      const uniquePrefIds = [...new Set(entry.foodPreferenceIds || [])];
+      if (uniquePrefIds.length > maxSelectionLimit) {
+        throw new BadRequestException(
+          `Maximum ${maxSelectionLimit} food preferences allowed per item`,
+        );
+      }
+
+      if (uniquePrefIds.length > 0) {
+        const validPrefs = await this.prisma.itemFoodPreference.findMany({
+          where: {
+            itemId: entry.itemId,
+            foodPreferenceId: { in: uniquePrefIds },
+            foodPreference: {
+              isActive: true,
+              subCategories: {
+                some: { subCategoryId: targetItem.subCategoryId },
+              },
+            },
+          },
+          select: { foodPreferenceId: true },
+        });
+
+        const validSet = new Set(validPrefs.map((p) => p.foodPreferenceId));
+        const invalidIds = uniquePrefIds.filter((id) => !validSet.has(id));
+        if (invalidIds.length > 0) {
+          throw new BadRequestException(
+            `Invalid or disabled food preferences for item ${entry.itemId}: ${invalidIds.join(', ')}`,
+          );
+        }
+
+        for (const foodPreferenceId of uniquePrefIds) {
+          rowsToCreate.push({
+            cartBannerId: cartBanner.id,
+            itemId: entry.itemId,
+            foodPreferenceId,
+          });
+        }
+      }
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.cartBannerItemFoodPreference.deleteMany({
+        where: { cartBannerId: cartBanner.id },
+      });
+
+      if (rowsToCreate.length > 0) {
+        await tx.cartBannerItemFoodPreference.createMany({
+          data: rowsToCreate,
+        });
+      }
+
+      return tx.cartBanner.findUnique({
+        where: { id: cartBanner.id },
+        include: {
+          cartBannerItemFoodPreferences: {
+            include: {
+              foodPreference: {
+                select: { id: true, name: true, nameTamil: true },
+              },
+            },
+          },
+        },
+      });
+    });
+
+    return this.response.successResponse({
+      res,
+      initialDate,
+      statusCode: 200,
+      message: 'Combo banner item food preferences updated successfully',
+      data: updated,
+    });
   }
 }

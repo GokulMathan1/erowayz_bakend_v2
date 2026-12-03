@@ -87,23 +87,52 @@ export class FoodPreferenceController {
 
   @ApiOperation({
     summary:
-      'Enable or disable a food preference for the authenticated vendor',
+      'Get paginated food preferences for a vendor item (with search & per-item isEnabled status)',
+    description:
+      'Lists active Admin-created food preferences scoped to the item subcategory, showing isEnabled per item.',
   })
+  @ApiParam({ name: 'itemId', description: 'Item UUID' })
+  @Roles(Role.VENDOR, Role.STAFF)
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard, RoleGuard)
+  @Get('vendor/item/:itemId')
+  async getVendorItemFoodPreferences(
+    @Param('itemId') itemId: string,
+    @Req() req: Request,
+    @Res() res: Response,
+    @Query() query: GetVendorFoodPreferenceQueryDto,
+  ) {
+    const vendorId = extractVendorIdFromRequest(req);
+    return await this.foodPreferenceService.getVendorFoodPreferences({
+      vendorId,
+      itemId,
+      query,
+      res,
+    });
+  }
+
+  @ApiOperation({
+    summary:
+      'Enable or disable a food preference for a specific vendor item',
+  })
+  @ApiParam({ name: 'itemId', description: 'Item UUID' })
   @ApiParam({ name: 'foodPreferenceId', description: 'FoodPreference UUID' })
   @ApiBody({ type: ToggleVendorFoodPreferenceDto })
   @Roles(Role.VENDOR, Role.STAFF)
   @ApiBearerAuth()
   @UseGuards(AuthGuard, RoleGuard)
-  @Patch('vendor/:foodPreferenceId/toggle')
-  async toggleVendorFoodPreference(
+  @Patch('vendor/item/:itemId/:foodPreferenceId/toggle')
+  async toggleVendorItemFoodPreference(
+    @Param('itemId') itemId: string,
     @Param('foodPreferenceId') foodPreferenceId: string,
     @Body() body: ToggleVendorFoodPreferenceDto,
     @Req() req: Request,
     @Res() res: Response,
   ) {
     const vendorId = extractVendorIdFromRequest(req);
-    return await this.foodPreferenceService.toggleVendorFoodPreference({
+    return await this.foodPreferenceService.toggleVendorItemFoodPreference({
       vendorId,
+      itemId,
       foodPreferenceId,
       isEnabled: body.isEnabled,
       res,

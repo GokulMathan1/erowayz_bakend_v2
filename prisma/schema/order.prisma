@@ -46,7 +46,6 @@ model Order {
   userReport           UserReport[]
   customerReport       CustomerReport?
   vendorReport         VendorReport?
-  orderFoodPreferences OrderFoodPreference[]
   orderBanners         OrderBanner[]
   orderPayment         OrderPayment?
 
@@ -81,12 +80,14 @@ model OrderItem {
   quantity      Float
   price         Float
   discountPrice Float?
+  instruction   String?
   review        Review?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
   orderItemVendorServiceOption OrderItemVendorServiceOption[]
+  orderItemFoodPreferences     OrderItemFoodPreference[]
   item                         Item                           @relation(fields: [itemId], references: [id])
   order                        Order                          @relation(fields: [orderId], references: [id])
 

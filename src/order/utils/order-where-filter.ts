@@ -2,6 +2,8 @@ import { OrderStatus, PaymentMethod, Prisma } from '@prisma/client';
 
 export function buildOrderWhereFilter({
   vendorId,
+  id,
+  orderId,
   startDate,
   endDate,
   serviceOptionsIds,
@@ -9,6 +11,8 @@ export function buildOrderWhereFilter({
   orderStatus,
 }: {
   vendorId?: string;
+  id?: string;
+  orderId?: string;
   startDate?: string;
   endDate?: string;
   serviceOptionsIds?: string;
@@ -16,6 +20,17 @@ export function buildOrderWhereFilter({
   orderStatus?: OrderStatus;
 }) {
   const where: Prisma.OrderWhereInput = {};
+
+  if (id) {
+    where.id = id;
+  }
+
+  if (orderId) {
+    where.orderId = {
+      contains: orderId,
+      mode: 'insensitive',
+    };
+  }
 
   if (vendorId || serviceOptionsIds) {
     where.OR = [

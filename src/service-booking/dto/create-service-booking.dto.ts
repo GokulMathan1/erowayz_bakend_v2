@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BookingPaymentMethod } from '@prisma/client';
 import {
   IsArray,
@@ -40,13 +40,15 @@ export class CreateServiceBookingDto {
   @IsLongitude({ message: 'Longitude must be between -180 and 180' })
   longitude?: number;
 
-  @ApiProperty({
-    description: 'paymentStatus',
-    required: true,
+  @ApiPropertyOptional({
+    description: 'Preferred payment method (defaults to CASH)',
+    required: false,
     enum: BookingPaymentMethod,
+    default: BookingPaymentMethod.CASH,
   })
+  @IsOptional()
   @IsEnum(BookingPaymentMethod, {
     message: `Payment Method must be one of ${Object.values(BookingPaymentMethod).join(', ')}`,
   })
-  preferredPaymentMethod: BookingPaymentMethod;
+  preferredPaymentMethod: BookingPaymentMethod = BookingPaymentMethod.CASH;
 }
