@@ -7,5 +7,6 @@ import { ShopInfoModule } from 'src/shop-info/shop-info.module';
   imports: [ShopInfoModule],
   controllers: [ShopTimingController],
   providers: [ShopTimingService],
+  exports: [ShopTimingService],
 })
 export class ShopTimingModule {}

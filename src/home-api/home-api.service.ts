@@ -424,6 +424,7 @@ export class HomeApiService {
             nameTamil: true,
             imageRef: true,
             status: true,
+            accountStatus: true,
             countryCode: true,
             mobile: true,
             email: true,

@@ -72,11 +72,15 @@ export async function verifyTargetAndExtractVendor({
   userId,
   getOrderByOrderId,
   getBookingById,
+  getVendorById,
 }: {
   body: RateVendorDto;
   userId: string;
   getOrderByOrderId: (orderId: string) => Promise<OrderWithItems | null>;
   getBookingById: (bookingId: string) => Promise<BookingWithDetails | null>;
+  getVendorById?: (
+    vendorId: string,
+  ) => Promise<{ id: string; vendorType?: { type: VendorCategoryType } | null } | null>;
 }): Promise<{ vendorId: string; categoryType: VendorCategoryType }> {
   if (body.orderId) {
     const order = await getOrderByOrderId(body.orderId);
@@ -151,7 +155,23 @@ export async function verifyTargetAndExtractVendor({
     };
   }
 
-  throw new BadRequestException('Either orderId or bookingId must be provided');
+  if (body.vendorId && getVendorById) {
+    const vendor = await getVendorById(body.vendorId);
+    if (!vendor) {
+      throw new NotFoundException('Vendor not found');
+    }
+    if (!vendor.vendorType?.type) {
+      throw new BadRequestException('Unable to resolve vendor category type');
+    }
+    return {
+      vendorId: vendor.id,
+      categoryType: vendor.vendorType.type,
+    };
+  }
+
+  throw new BadRequestException(
+    'Provide one of orderId, bookingId, or vendorId',
+  );
 }
 
 /*----- utils: extract ratings & calculate overall -----*/

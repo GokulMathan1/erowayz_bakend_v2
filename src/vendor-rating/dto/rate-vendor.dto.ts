@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   Min,
   Validate,
@@ -175,13 +176,17 @@ export class VendorRatingConstraint implements ValidatorConstraintInterface {
   validate(_: unknown, args: ValidationArguments) {
     const dto = args.object as RateVendorDto;
 
-    // 1. Target check: either orderId or bookingId must be provided (not both empty, not both filled)
+    // 1. Target check: exactly one of orderId, bookingId, or vendorId must be provided
     const hasOrderId =
       typeof dto.orderId === 'string' && dto.orderId.trim().length > 0;
     const hasBookingId =
       typeof dto.bookingId === 'string' && dto.bookingId.trim().length > 0;
-    const hasTarget =
-      (hasOrderId || hasBookingId) && !(hasOrderId && hasBookingId);
+    const hasVendorId =
+      typeof dto.vendorId === 'string' && dto.vendorId.trim().length > 0;
+    const targetCount = [hasOrderId, hasBookingId, hasVendorId].filter(
+      Boolean,
+    ).length;
+    const hasTarget = targetCount === 1;
 
     // 2. Content check: at least one rating breakdown OR review text (or both combined)
     const hasRating =
@@ -199,12 +204,17 @@ export class VendorRatingConstraint implements ValidatorConstraintInterface {
       typeof dto.orderId === 'string' && dto.orderId.trim().length > 0;
     const hasBookingId =
       typeof dto.bookingId === 'string' && dto.bookingId.trim().length > 0;
+    const hasVendorId =
+      typeof dto.vendorId === 'string' && dto.vendorId.trim().length > 0;
+    const targetCount = [hasOrderId, hasBookingId, hasVendorId].filter(
+      Boolean,
+    ).length;
 
-    if (!hasOrderId && !hasBookingId) {
-      return 'Either orderId or bookingId must be provided';
+    if (targetCount === 0) {
+      return 'Provide one of orderId, bookingId, or vendorId';
     }
-    if (hasOrderId && hasBookingId) {
-      return 'Provide either orderId or bookingId, not both';
+    if (targetCount > 1) {
+      return 'Provide only one of orderId, bookingId, or vendorId';
     }
     return 'At least one rating parameter breakdown or review text must be provided';
   }
@@ -229,6 +239,14 @@ export class RateVendorDto {
   @IsString()
   @IsNotEmpty({ message: 'bookingId should not be empty if defined' })
   bookingId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Direct Vendor UUID (for info-only / no-booking shops like Street Food Veg/Non-Veg)',
+  })
+  @IsOptional()
+  @IsUUID('4', { message: 'vendorId must be a valid UUID' })
+  vendorId?: string;
 
   @ApiPropertyOptional({
     description:

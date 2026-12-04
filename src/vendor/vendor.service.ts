@@ -134,7 +134,10 @@ export class VendorService {
 
     const totalCount = await this.prisma.vendor.count({ where });
 
-    const include: Prisma.VendorInclude = vendorInclude(userId);
+    const include: Prisma.VendorInclude = vendorInclude(
+      userId,
+      query.keywordId,
+    );
 
     const vendors = await this.prisma.vendor.findMany({
       where,
@@ -159,7 +162,7 @@ export class VendorService {
       vendorStatus: query.vendorStatus,
       vendorTypeId: query.vendorTypeId,
       shopStatus: query.shopStatus,
-      keywordIs: query.keywordId,
+      keywordId: query.keywordId,
       longitude: query.latitude?.toString(),
       latitude: query.latitude?.toString(),
       serviceOptionId: query.serviceOptionId,
@@ -361,6 +364,7 @@ export class VendorService {
             nameTamil: true,
             imageRef: true,
             status: true,
+            accountStatus: true,
             countryCode: true,
             mobile: true,
             email: true,

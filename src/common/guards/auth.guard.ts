@@ -78,7 +78,7 @@ import { JwtPayload, TokenService } from 'src/token/token.service';
 import { UserService } from 'src/user/user.service';
 import { Socket } from 'socket.io';
 import { Request } from 'express';
-import { User, VendorSubscription } from '@prisma/client';
+import { AccountStatus, User, VendorSubscription } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
 import { VendorSubscriptionService } from 'src/vendor-subscription/vendor-subscription.service';
 
@@ -126,7 +126,12 @@ export class AuthGuard implements CanActivate {
     }
 
     const user = await this.userService.checkUserById(decodedToken.sub);
-    if (!user || user.status === false) {
+    if (
+      !user ||
+      user.status === false ||
+      user.accountStatus === AccountStatus.SUSPENDED ||
+      user.accountStatus === AccountStatus.DELETED
+    ) {
       const err = 'User not found or inactive';
       throw isWebSocket ? new WsException(err) : new UnauthorizedException(err);
     }

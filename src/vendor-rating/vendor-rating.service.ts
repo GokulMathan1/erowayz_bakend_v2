@@ -196,12 +196,20 @@ export class VendorRatingService {
   }) {
     const initialDate = new Date();
 
-    // utils: verify target (order or booking) and extract vendorId & categoryType
+    // utils: verify target (order, booking, or direct vendorId) and extract vendorId & categoryType
     const { vendorId, categoryType } = await verifyTargetAndExtractVendor({
       body,
       userId,
       getOrderByOrderId: (id) => this.getOrderByOrderId(id),
       getBookingById: (id) => this.getBookingById(id),
+      getVendorById: (id) =>
+        this.prisma.vendor.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            vendorType: { select: { type: true } },
+          },
+        }),
     });
 
     const { selectedRatings, calculatedOverallRating } =

@@ -90,7 +90,7 @@ export async function buildVendorWhereFilter({
   FROM "ShopInfo" s
   JOIN "Vendor" v ON v.id = s."vendorId"
   JOIN "User" u ON u.id = v."userId"
-  JOIN "VendorServiceOption" vso ON vso."vendorId" = s."vendorId"
+  LEFT JOIN "VendorServiceOption" vso ON vso."vendorId" = s."vendorId"
   LEFT JOIN "VendorType" vt ON vt.id = v."vendorTypeId"
   LEFT JOIN "ServiceVendorKeyword" svk ON svk."vendorId" = v.id
   LEFT JOIN "ShopCity" sc ON sc.id = s."shopCityId"
@@ -172,10 +172,11 @@ export async function buildVendorWhereFilter({
   return where;
 }
 
-export function vendorInclude(userId?: string) {
+export function vendorInclude(userId?: string, keywordId?: string) {
   const include: Prisma.VendorInclude = {
     vendorType: true,
     serviceVendorKeyword: {
+      ...(keywordId ? { where: { keywordId } } : {}),
       include: {
         keyword: true,
       },

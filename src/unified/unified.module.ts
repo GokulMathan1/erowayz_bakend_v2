@@ -15,6 +15,8 @@ import { ItemModule } from 'src/item/item.module';
 import { CategoryModule } from 'src/category/category.module';
 import { CityModule } from 'src/city/city.module';
 import { PosterModule } from 'src/poster/poster.module';
+import { CoinImageModule } from 'src/coin-image/coin-image.module';
+import { ShopTimingModule } from 'src/shop-timing/shop-timing.module';
 
 @Module({
   imports: [
@@ -32,6 +34,8 @@ import { PosterModule } from 'src/poster/poster.module';
     CategoryModule,
     CityModule,
     PosterModule,
+    CoinImageModule,
+    ShopTimingModule,
   ],
   controllers: [UnifiedController],
   providers: [UnifiedService],

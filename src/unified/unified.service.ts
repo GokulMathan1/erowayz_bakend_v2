@@ -8,6 +8,7 @@ import { BannerStatus, BannerType, Role, Status, UserType, VendorCategoryType } 
 import { GetUnifiedStorefrontQueryDto } from './dto/get-unified-storefront-query.dto';
 import { GetUnifiedCustomerHomeDto } from './dto/get-unified-customer-home.dto';
 import { GetUnifiedCustomerBootstrapDto } from './dto/get-unified-customer-bootstrap.dto';
+import { GetUnifiedVendorOverviewDto } from './dto/get-unified-vendor-overview.dto';
 import { captureServiceResponse } from './utils/capture-service-response.utils';
 import { NotificationService } from 'src/notification/notification.service';
 import { UserService } from 'src/user/user.service';
@@ -18,6 +19,9 @@ import { ItemService } from 'src/item/item.service';
 import { CategoryService } from 'src/category/category.service';
 import { CityService } from 'src/city/city.service';
 import { PosterService } from 'src/poster/poster.service';
+import { VendorSubscriptionService } from 'src/vendor-subscription/vendor-subscription.service';
+import { CoinImageService } from 'src/coin-image/coin-image.service';
+import { ShopTimingService } from 'src/shop-timing/shop-timing.service';
 import {
   fetchCustomerExistingRating,
   fetchShopTimings,
@@ -59,6 +63,9 @@ export class UnifiedService {
     private readonly categoryService: CategoryService,
     private readonly cityService: CityService,
     private readonly posterService: PosterService,
+    private readonly vendorSubscriptionService: VendorSubscriptionService,
+    private readonly coinImageService: CoinImageService,
+    private readonly shopTimingService: ShopTimingService,
   ) {}
 
   /**
@@ -515,6 +522,131 @@ export class UnifiedService {
       meta: {
         cities: citiesRes.meta,
         posters: postersRes.meta,
+      },
+    });
+  }
+
+  /**
+   * Unified Vendor Overview (Auth Required: VENDOR / STAFF)
+   * Always returns: vendor, currentSubscription, shopTimings, ratingSummary.
+   * Only for PRODUCT (Street Food) vendors: also returns coinImages, wallet, walletTransactions.
+   * For SERVICE and BANNER vendors: skips coinImages, wallet, and walletTransactions.
+   */
+  async getVendorOverview({
+    vendorId,
+    walletOwnerUserId,
+    query,
+    res,
+  }: {
+    vendorId: string;
+    walletOwnerUserId: string;
+    query: GetUnifiedVendorOverviewDto;
+    res: Response;
+  }) {
+    const initialDate = new Date();
+    const walletOffset = Number(query.walletOffset ?? 0);
+    const walletLimit = Number(query.walletLimit ?? 2);
+
+    const [vendorRes, subscriptionRes, shopTimingsRes, ratingRes] =
+      await Promise.all([
+        captureServiceResponse<{
+          vendorType?: { type?: VendorCategoryType };
+          [key: string]: unknown;
+        }>((mockRes) =>
+          this.vendorService.getVendorByVendorId({
+            res: mockRes,
+            vendorId,
+          }),
+        ),
+        captureServiceResponse((mockRes) =>
+          this.vendorSubscriptionService.getVendorSubscriptionforVendor({
+            res: mockRes,
+            vendorId,
+          }),
+        ),
+        captureServiceResponse((mockRes) =>
+          this.shopTimingService.getShopTimingByVendor({
+            res: mockRes,
+            vendorId,
+          }),
+        ),
+        captureServiceResponse((mockRes) =>
+          this.vendorRatingService.getVendorRatings({
+            vendorId,
+            query: {
+              offset: 0,
+              limit: 1,
+              isOverallSummaryNeeded: true,
+              isMyRatingNeeded: false,
+              isMyReviewNeeded: false,
+              isMyLastTransactionNeeded: false,
+            },
+            res: mockRes,
+          }),
+        ),
+      ]);
+
+    const categoryType = vendorRes.data?.vendorType?.type;
+    const isProductVendor = categoryType === VendorCategoryType.PRODUCT;
+
+    let coinImages: unknown = null;
+    let wallet: unknown = null;
+    let walletTransactions: unknown = null;
+    let walletTransactionsMeta: unknown = undefined;
+
+    if (isProductVendor) {
+      const [coinImagesRes, walletRes, walletTxnRes] = await Promise.all([
+        captureServiceResponse((mockRes) =>
+          this.coinImageService.getCoinImage({ res: mockRes }),
+        ),
+        captureServiceResponse((mockRes) =>
+          this.walletService.getWalletForUser({
+            res: mockRes,
+            userId: walletOwnerUserId,
+          }),
+        ),
+        captureServiceResponse((mockRes) =>
+          this.walletService.getWalletTransaction({
+            res: mockRes,
+            offset: walletOffset,
+            limit: walletLimit,
+            origin: 'USER',
+            query: {
+              startDate: query.startDate,
+              endDate: query.endDate,
+              userId: walletOwnerUserId,
+              vendorId,
+            },
+          }),
+        ),
+      ]);
+
+      coinImages = coinImagesRes.data;
+      wallet = walletRes.data;
+      walletTransactions = walletTxnRes.data;
+      walletTransactionsMeta = walletTxnRes.meta;
+    }
+
+    return this.responseService.successResponse({
+      res,
+      initialDate,
+      statusCode: 200,
+      message: 'Vendor overview retrieved successfully',
+      data: {
+        categoryType,
+        vendor: vendorRes.data,
+        currentSubscription: subscriptionRes.data,
+        shopTimings: shopTimingsRes.data,
+        rating: ratingRes.data,
+        coinImages,
+        wallet,
+        walletTransactions,
+      },
+      meta: {
+        rating: ratingRes.meta,
+        ...(walletTransactionsMeta
+          ? { walletTransactions: walletTransactionsMeta }
+          : {}),
       },
     });
   }

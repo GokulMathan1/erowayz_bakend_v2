@@ -11,6 +11,11 @@ import {
 import { Request, Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from 'src/common/guards/auth.guard';
+import { RoleGuard } from 'src/common/guards/role.guard';
+import { Roles } from 'src/common/roles/roles.docorator';
+import { Role, Staff, User, Vendor } from '@prisma/client';
+import { CurrentUser } from 'src/common/decorator/currentuser.decorator';
+import { extractVendorIdFromRequest } from 'src/common/functions/extractVendorid';
 import { FetchUserGuard } from 'src/common/guards/fetch-user.guard';
 import {
   extractUserFromRequest,
@@ -20,6 +25,7 @@ import { UnifiedService } from './unified.service';
 import { GetUnifiedStorefrontQueryDto } from './dto/get-unified-storefront-query.dto';
 import { GetUnifiedCustomerHomeDto } from './dto/get-unified-customer-home.dto';
 import { GetUnifiedCustomerBootstrapDto } from './dto/get-unified-customer-bootstrap.dto';
+import { GetUnifiedVendorOverviewDto } from './dto/get-unified-vendor-overview.dto';
 
 @ApiTags('Unified')
 @Controller('unified')
@@ -111,5 +117,35 @@ export class UnifiedController {
     @Res() res: Response,
   ) {
     return await this.unifiedService.getCustomerBootstrap({ query, res });
+  }
+
+  // =========================================================================
+  // Unified Vendor Overview (Auth Required: VENDOR / STAFF)
+  // Always: vendor, currentSubscription, shopTimings, rating
+  // PRODUCT (Street Food) only: coinImages, wallet, walletTransactions
+  // =========================================================================
+  @Get('vendor/overview')
+  @ApiBearerAuth()
+  @Roles(Role.VENDOR, Role.STAFF)
+  @UseGuards(AuthGuard, RoleGuard)
+  @ApiOperation({
+    summary:
+      'Get unified vendor overview (profile, subscription, timings, rating; plus coinImages & wallet for PRODUCT vendors)',
+  })
+  async getVendorOverview(
+    @Query() query: GetUnifiedVendorOverviewDto,
+    @Req() req: Request,
+    @Res() res: Response,
+    @CurrentUser()
+    currentUser: User & { vendor?: Vendor; staff?: Staff & { vendor: Vendor } },
+  ) {
+    const vendorId = extractVendorIdFromRequest(req);
+    const walletOwnerUserId = currentUser.staff?.vendor?.userId ?? currentUser.id;
+    return await this.unifiedService.getVendorOverview({
+      vendorId,
+      walletOwnerUserId,
+      query,
+      res,
+    });
   }
 }
